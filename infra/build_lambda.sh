@@ -8,7 +8,7 @@ PIP="$ROOT/backend/.venv/bin/pip"
 rm -rf "$OUT" && mkdir -p "$OUT"
 "$PIP" install --quiet --no-compile --target "$OUT" \
   --platform manylinux2014_aarch64 --platform manylinux_2_28_aarch64 --implementation cp --python-version 3.12 --only-binary=:all: \
-  "numpy==2.5.4" "scipy==1.18.1" "scikit-learn==1.9.1" "pydantic==2.14.3" "anthropic==2.8.0"
+  "numpy==2.5.4" "scipy==1.18.1" "scikit-learn==1.9.1" "pydantic==2.14.3" "anthropic==2.8.0" "tzdata==2026.6"
 # boto3/botocore are provided by the Lambda Python 3.12 runtime
 rm -rf "$OUT"/boto3* "$OUT"/botocore* "$OUT"/s3transfer* "$OUT"/jmespath* "$OUT"/bin
 find "$OUT" -type d \( -name tests -o -name test -o -name __pycache__ \) -prune -exec rm -rf {} +

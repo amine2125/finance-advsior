@@ -21,7 +21,7 @@ import numpy as np
 
 from ulysse import policy, positions
 from ulysse.analytics import hype, portfolio as pfm, regime
-from ulysse.config import DEFAULT_ASOF
+from ulysse.config import default_asof
 from ulysse.contract.evaluate import asset_facts
 from ulysse.contract.schema import Contrat, Profil
 from ulysse.data.datapack import get_datapack
@@ -42,10 +42,10 @@ def plan_surveillance(profil: Profil, contrat: Contrat) -> dict:
     return {"modules": modules, "contrat_version": contrat.version, "planifie_par": "regles", "le": now_iso()}
 
 
-def executer(as_of: str | None = None, profils: list[str] | None = None, store=None) -> dict:
+def executer(as_of: str | None = None, profils: list[str] | None = None, store=None, recherche: bool = True) -> dict:
     store = store or get_store()
     t0 = time.perf_counter()
-    as_of = as_of or DEFAULT_ASOF
+    as_of = as_of or default_asof()
     dp = get_datapack()
     v = dp.asof(as_of)
     out = {"as_of": as_of, "donnees_jusqu_au": v.date, "debut": now_iso(), "profils": {}}
@@ -101,7 +101,7 @@ def executer(as_of: str | None = None, profils: list[str] | None = None, store=N
                                    if c.statut in ("depassee", "approchee", "donnees_insuffisantes")][:3],
                        "deja_detenu_pct": lt["titres"].get(t, 0.0) * 100, "vol_1a": f.vol_1a, "pire_baisse_pct": f.pire_baisse_pct,
                        "taille_reference_pct": TAILLE_REFERENCE * 100}
-        store.put("signal_packs", f"{pid}@{as_of}", {"as_of": as_of, "calcule_le": now_iso(), "titres": pack})
+        store.put("signal_packs", f"{pid}@{as_of}", {"as_of": as_of, "calcule_le": now_iso(), "datapack": dp.tag, "titres": pack})
         # 5. notifications (preference + novelty) ---------------------------------------------------------------------
         mini = ORDRE[prof.preferences.notifications_min]
         existing = store.get("notifications", pid, [])
@@ -120,7 +120,7 @@ def executer(as_of: str | None = None, profils: list[str] | None = None, store=N
                                               "titre": n["titre"], "id": n["id"]})
         out["profils"][pid] = {"plan": plan["modules"], "notifications_creees": len(kept), "signaux_precalcules": len(pack)}
     from ulysse import nouvelles
-    suivis = [t for pid in out["profils"] for t in store.get("surveillance", pid, [])]
+    suivis = [t for pid in out["profils"] for t in store.get("surveillance", pid, [])] if recherche else []
     try:
         out["recherche_d_avance"] = nouvelles.lire_d_avance(v, suivis)
     except Exception as e:  # noqa: BLE001 - an accelerator: a failure only means « read live later »

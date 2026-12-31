@@ -2,6 +2,7 @@
 Run: uvicorn ulysse.api.server:app --port 8000   (or `make api`)"""
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -11,8 +12,16 @@ from fastapi.middleware.gzip import GZipMiddleware
 
 from ulysse.api.routes import handle
 from ulysse.config import ROOT
+from ulysse.data import refresh
 
-app = FastAPI(title="ULYSSE (local)", docs_url=None, redoc_url=None)
+
+@asynccontextmanager
+async def _lifespan(_: FastAPI):
+    refresh.start()         # in the background: the app answers at once from the last saved data
+    yield
+
+
+app = FastAPI(title="ULYSSE (local)", lifespan=_lifespan, docs_url=None, redoc_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=1000)   # CloudFront compresses in production (Compress: true)
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["GET", "POST"], allow_headers=["content-type", "x-ulysse-jeton", "x-amz-content-sha256"])
 DIST = ROOT / "frontend" / "dist"

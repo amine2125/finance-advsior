@@ -57,7 +57,25 @@ def _initial(prof: Profil) -> dict:
 
 
 def record(pid: str) -> dict | None:
-    return get_store().get(KIND, pid)
+    """The saved record, in today's share units: a split brought by a data refresh rescales past closes, so the
+    quantities saved before it are rescaled too (once; the value does not change)."""
+    with _LOCK:
+        rec = get_store().get(KIND, pid)
+        splits = _splits()
+        vus = (rec or {}).get("fractionnements_vus", 0)
+        if rec is None or vus >= len(splits):
+            return rec
+        for s in splits[vus:]:
+            for lot in rec["lots"]:
+                if lot["ticker"] == s["ticker"]:
+                    lot["quantite"], lot["prix_cad"] = float(lot["quantite"]) * s["ratio"], float(lot["prix_cad"]) / s["ratio"]
+        rec["fractionnements_vus"] = len(splits)
+        get_store().put(KIND, pid, rec)
+        return rec
+
+
+def _splits() -> list[dict]:
+    return get_datapack().meta.get("refresh_splits", [])
 
 
 def portefeuille(prof: Profil, as_of: str) -> pfm.Portfolio:
@@ -213,6 +231,7 @@ def _held(rec: dict, ticker: str, as_of: str) -> float:
 
 def _sauver(rec: dict) -> None:
     rec["modifie_le"] = now_iso()
+    rec.setdefault("fractionnements_vus", len(_splits()))
     get_store().put(KIND, rec["profil_id"], rec)
 
 

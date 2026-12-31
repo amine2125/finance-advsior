@@ -1,7 +1,7 @@
 PY := backend/.venv/bin/python
 PIP := backend/.venv/bin/pip
 
-.PHONY: setup data data-refresh test api web web-build bench lambda lint-infra deploy demo
+.PHONY: setup data data-refresh refresh test api web web-build bench lambda lint-infra deploy demo
 
 setup:            ## create the Python environment, install backend and frontend
 	python3 -m venv backend/.venv
@@ -15,6 +15,9 @@ data:             ## build the datapack (downloads missing sources into data/cac
 data-refresh:     ## re-download sources, then rebuild
 	cd backend && ../$(PY) -m ulysse.data.build --fetch
 
+refresh:          ## add the missing days now (the local server does it by itself)
+	cd backend && ../$(PY) -m ulysse.data.refresh
+
 test:             ## run the test suite (no AWS, no network, simulated LLM)
 	cd backend && ../$(PY) -m pytest
 
@@ -27,7 +30,7 @@ web:              ## interface in development mode on http://localhost:5173 (nee
 web-build:        ## production build of the interface (served by `make api`)
 	cd frontend && npm run build
 
-demo:             ## reset the demo state (profiles, Vigie at 2026-11-14) on the local server
+demo:             ## reset the demo state (profiles, Vigie at the default date) on the local server
 	curl -s -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:8000/api/demo/reinitialiser > /dev/null && echo "démo réinitialisée"
 
 bench:            ## run the test bench and write bench/resultats/ (served on the Reliability page)

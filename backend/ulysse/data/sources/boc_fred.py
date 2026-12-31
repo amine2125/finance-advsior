@@ -1,9 +1,10 @@
-"""Backward extension of FX and macro series from the same official sources as the kit:
+"""FX and macro series from the same official sources as the kit (backward extension by default, any window on request):
 Bank of Canada Valet API and FRED (Federal Reserve Bank of St. Louis)."""
 from __future__ import annotations
 
 import io
 import json
+from pathlib import Path
 
 import pandas as pd
 
@@ -15,9 +16,13 @@ BOC = ["FXUSDCAD", "V39079", "BD.CDN.2YR.DQ.YLD", "BD.CDN.10YR.DQ.YLD", "STATIC_
 FRED = ["DFF", "DGS2", "DGS10", "CPIAUCSL", "UNRATE"]
 
 
-def boc(series_id: str, refresh: bool = False) -> pd.DataFrame:
-    url = f"https://www.bankofcanada.ca/valet/observations/{series_id}/json?start_date={EXT_START}&end_date={EXT_OVERLAP_END}"
-    path = fetch(url, OUT / f"boc_{series_id}.json", refresh=refresh)
+def _file(name: str, ext: str, start: str) -> Path:
+    return OUT / (f"{name}.{ext}" if start == EXT_START else f"{name}__suite.{ext}")   # never overwrite the extension's cache
+
+
+def boc(series_id: str, refresh: bool = False, start: str = EXT_START, end: str = EXT_OVERLAP_END) -> pd.DataFrame:
+    url = f"https://www.bankofcanada.ca/valet/observations/{series_id}/json?start_date={start}&end_date={end}"
+    path = fetch(url, _file(f"boc_{series_id}", "json", start), refresh=refresh)
     data = json.loads(path.read_text(encoding="utf-8"))
     rows = [(o["d"], o[series_id]["v"]) for o in data["observations"]
             if series_id in o and o[series_id].get("v") not in (None, "")]
@@ -27,9 +32,10 @@ def boc(series_id: str, refresh: bool = False) -> pd.DataFrame:
     return df
 
 
-def fred(series_id: str, refresh: bool = False) -> pd.DataFrame:
-    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}&cosd={EXT_START}&coed={EXT_OVERLAP_END}"
-    path = fetch(url, OUT / f"fred_{series_id}.csv", refresh=refresh)
+def fred(series_id: str, refresh: bool = False, start: str = EXT_START, end: str = EXT_OVERLAP_END) -> pd.DataFrame:
+    """Caution: FRED answers with the WHOLE series when `start` is after its last observation."""
+    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}&cosd={start}&coed={end}"
+    path = fetch(url, _file(f"fred_{series_id}", "csv", start), refresh=refresh)
     df = pd.read_csv(io.BytesIO(path.read_bytes()))
     df.columns = ["date", "value"]
     df["date"] = pd.to_datetime(df["date"])

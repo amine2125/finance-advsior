@@ -6,7 +6,7 @@ import { APP_NAME } from "../lib/brand";
 import { date } from "../lib/format";
 
 const SOURCES: [string, string][] = [
-  ["Cours et dividendes", "Yahoo Finance : jeu de départ officiel du datathon (31 titres), prolongé avec le script du kit"],
+  ["Cours et dividendes", "Yahoo Finance : jeu de départ officiel du datathon (31 titres), complété chaque jour"],
   ["Change USD/CAD et taux", "Banque du Canada et FRED"],
   ["Composition des FNB", "Fiches publiées par les émetteurs, utilisées à partir de leur date de publication"],
   ["Attention du public", "Pages vues Wikipédia et volume échangé"],
@@ -40,6 +40,15 @@ export default function About() {
               <div className="flex justify-between gap-3"><dt className="text-ink-soft">Univers</dt><dd className="text-right">{config?.univers?.length ?? 31} placements (actions, FNB, or, cryptoactifs)</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-ink-soft">Devise</dt><dd>$ CA (taux de la Banque du Canada)</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-ink-soft">Rédaction</dt><dd><Badge tone={llm && !llm.startsWith("simule") ? "good" : "neutral"}>{llm && !llm.startsWith("simule") ? `IA (${llm})` : "Gabarits écrits en code"}</Badge></dd></div>
+            </dl>
+            <dl className="mt-4 space-y-1.5 border-t border-line pt-4 text-xs text-ink-soft" data-testid="freshness">
+              <div className="flex justify-between gap-3 font-semibold text-ink"><dt>Source</dt><dd>Dernière observation</dd></div>
+              {config?.fraicheur.sources.map((s) => (
+                <div key={s.cle} className="flex justify-between gap-3">
+                  <dt>{s.nom}{s.erreur && <span className="block text-accent-700" title={s.erreur}>Échec de la dernière mise à jour</span>}</dt>
+                  <dd className="shrink-0 text-right" title={s.verifie_le ? `Vérifié le ${new Date(s.verifie_le).toLocaleString("fr-CA")}` : undefined}>{date(s.jusqu_au)}</dd>
+                </div>
+              ))}
             </dl>
             <ul className="mt-4 space-y-2 border-t border-line pt-4 text-xs text-ink-soft">
               {SOURCES.map(([k, v]) => <li key={k}><b className="text-ink">{k}</b> — {v}</li>)}

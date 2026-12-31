@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[2]  # repository root (ULYSSE/)
 KIT_DIR = Path(os.environ.get("ULYSSE_KIT_DIR", ROOT / "context" / "Datathon2026" / "alphaforge_starter"))
@@ -12,6 +14,7 @@ CACHE_DIR = DATA_DIR / "cache"          # raw third-party downloads (gitignored,
 MANUAL_DIR = DATA_DIR / "manual"        # hand-curated, sourced files (committed)
 BUILD_DIR = DATA_DIR / "build"          # derived artefacts (gitignored, reproducible)
 DATAPACK_DIR = Path(os.environ.get("ULYSSE_DATAPACK_DIR", BUILD_DIR / "datapack"))
+LIVE_DIR = Path(os.environ.get("ULYSSE_LIVE_DIR", BUILD_DIR / "datapack-live"))   # refreshed versions (data/refresh.py)
 STATE_DIR = Path(os.environ.get("ULYSSE_STATE_DIR", ROOT / ".ulysse"))  # local runtime state
 
 # Starter-kit window (reference data, PDF p.14)
@@ -28,17 +31,13 @@ SEED = 20261114                 # every random procedure is seeded with this
 # Generic, non-personal user agent for public APIs (Wikimedia asks for an identifiable UA)
 USER_AGENT = os.environ.get("ULYSSE_USER_AGENT", "ULYSSE-datathon-prototype/0.1 (educational, non-commercial)")
 
-# The app's "today". Default: two days after the datapack's last day (2026-11-14 for the official kit), so that the
-# Wikipedia views and issuer snapshots of that last day are usable. ULYSSE_ASOF pins it for a reproducible demo.
+
 def kit_end() -> str:
     """Last day of the kit in use: KIT_END for the official kit, later for a kit extended by scripts/extend_kit.py."""
     ext = KIT_DIR / "EXTENSION.json"
     return json.loads(ext.read_text(encoding="utf-8"))["extended_to"] if ext.exists() else KIT_END
 
 
-def _default_asof() -> str:
-    from datetime import date, timedelta
-    return (date.fromisoformat(kit_end()) + timedelta(days=2)).isoformat()
-
-
-DEFAULT_ASOF = os.environ.get("ULYSSE_ASOF") or _default_asof()
+def default_asof() -> str:
+    """The app's "today": the current date in Toronto. ULYSSE_ASOF pins it for a reproducible demo."""
+    return os.environ.get("ULYSSE_ASOF") or datetime.now(ZoneInfo("America/Toronto")).date().isoformat()

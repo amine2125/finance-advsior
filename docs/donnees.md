@@ -1,7 +1,7 @@
 # Catalogue des données
 
 > Règle : chaque donnée affichée par ULYSSE remonte à une ligne de ce catalogue. Ce qui n'y figure pas n'est pas utilisé.
-> Reconstruction complète : `make data` (télécharge ce qui manque dans `data/cache/`, puis construit `data/build/datapack/`).
+> Reconstruction complète : `make data` (télécharge ce qui manque dans `data/cache/`, puis construit `data/build/datapack/`). Les périodes ci-dessous sont celles de cette base ; les jours suivants sont ajoutés par la mise à jour automatique.
 > Chaque téléchargement est consigné dans `data/cache/manifest.jsonl` (URL, date et heure, empreinte SHA-256, taille).
 
 ## Vue d'ensemble
@@ -21,6 +21,15 @@
 | S11 | GDELT DOC 2.0 (métadonnées d'articles) | Titre, source, date de première détection et lien des articles de presse nommant l'entreprise | 14 jours avant la date simulée (couverture GDELT : 90 jours) | à la demande, lu d'avance par la Vigie | en direct (date de lecture affichée) |
 
 À venir (phase 3, gouvernance ESG) : méthodologies publiques d'indices ESG et appartenance à leurs FNB. Voir « Données non disponibles » plus bas.
+
+## Mise à jour automatique (`ulysse/data/refresh.py`)
+
+- **Quand** : au démarrage du serveur local, puis chaque jour à 10 h UTC. Seulement les jours qui manquent, jamais à la demande d'un utilisateur.
+- **Sources** : S2 à S5, S7 et S8 (compositions : au plus une par semaine). Une source en panne n'arrête pas les autres.
+- **Jonction des cours** : `adj_close` est chaîné par les rendements depuis le dernier jour enregistré de chaque titre. Les rendements enregistrés ne changent jamais. En cas de fractionnement, seuls les cours bruts, volumes et dividendes enregistrés changent d'unité.
+- **Contrôle** : la clôture relue du dernier jour enregistré doit concorder à 0,5 % près, sinon le titre garde son dernier cours et l'app le signale.
+- **Séance en cours** : un jour n'est enregistré qu'à partir de 10 h UTC le lendemain. Le soir même, Yahoo n'a pas encore toutes les clôtures ni tous les dividendes du jour (constaté le 2026-12-30 pour XBB.TO et ZST.TO).
+- **Sauvegarde** : chaque mise à jour écrit un nouveau dossier dans `data/build/datapack-live/`, nommé seulement une fois complet et contrôlé. `make data` repart de la base.
 
 ## S1 — Kit de départ AlphaForge
 

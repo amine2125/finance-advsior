@@ -32,8 +32,8 @@ Aucun fichier `.env` : en local, rien à configurer.
 
 ```bash
 make setup        # environnement Python + dépendances de l'interface
-make data         # construit le datapack (internet requis une fois : Yahoo Finance, Banque du Canada, FRED, Wikipédia, émetteurs de FNB)
-make test         # 123 tests, sans AWS ni réseau, LLM simulé
+make data         # construit le datapack de départ (internet requis ; facultatif : le serveur le fait au premier démarrage)
+make test         # 142 tests, sans AWS ni réseau, LLM simulé
 make web-build    # construit l'interface
 make api          # serveur local : http://127.0.0.1:8000
 make demo         # (autre terminal) remet la démo dans un état connu
@@ -61,9 +61,10 @@ Avec Bedrock en local : connecte-toi une fois avec l'AWS CLI (`aws configure` ou
 |---|---|---|
 | `ULYSSE_LLM` | `simule` | `simule` (déterministe), `simule_defaut` (démo du vérificateur) ou `bedrock` |
 | `ULYSSE_BEDROCK_MODEL` | `anthropic.claude-opus-5-5` | modèle ou profil d'inférence Bedrock (planifier et rédiger seulement) |
-| `ULYSSE_ASOF` | `2026-11-14` | « aujourd'hui » de l'app (démo reproductible) |
+| `ULYSSE_ASOF` | date du jour (Toronto) | fixe « aujourd'hui » (ex. `2026-11-14`) pour une démo reproductible ; coupe aussi la mise à jour des données |
+| `ULYSSE_ACTUALISATION` | `1` | `0` coupe la mise à jour automatique des données de marché |
 | `ULYSSE_STORE` | local | `aws` : DynamoDB + S3 |
-| `ULYSSE_KIT_DIR`, `ULYSSE_DATA_DIR`, `ULYSSE_DATAPACK_DIR`, `ULYSSE_STATE_DIR` | dossiers du dépôt | emplacements des données et de l'état |
+| `ULYSSE_KIT_DIR`, `ULYSSE_DATA_DIR`, `ULYSSE_DATAPACK_DIR`, `ULYSSE_LIVE_DIR`, `ULYSSE_STATE_DIR` | dossiers du dépôt | emplacements des données et de l'état |
 | `ULYSSE_LLM_LIMITE_JOUR_USD` | 0 (aucun) | au-delà, rédaction par gabarit sans LLM, consignée |
 | `ULYSSE_AUTH` | `aucune` | `cognito` : comptes Amazon Cognito (avec `ULYSSE_COGNITO_REGION`, `ULYSSE_COGNITO_CLIENT_ID`) |
 | `ULYSSE_COMPTES_DEMO`, `ULYSSE_DEMO_MOT_DE_PASSE` | désactivé | comptes de démonstration du jury (mode `cognito`) |
@@ -113,6 +114,8 @@ Le LLM ne fait que **planifier** (choisir des modules d'analyse), **rédiger** (
 
 Jeu de départ AlphaForge (31 actifs, 2021-11-12 → 2026-11-12) + ajouts documentés : prolongation historique 2016–2021 (mêmes sources), pages vues Wikipedia (CC0), compositions de FNB (SSGA, iShares Canada), preuves ESG citées (fiche Vanguard, règles FTSE, 10-K de XOM, dépêche AP). Correction de l'anomalie CNQ du 2022-08-22 prouvée par le communiqué de CNQ. Catalogue complet : [docs/donnees.md](docs/donnees.md).
 
+**Mise à jour automatique** : au démarrage, puis chaque jour vers 5 h (Toronto), le serveur local ajoute les jours qui manquent (mêmes sources) dans une nouvelle version sous `data/build/datapack-live/`, sans redémarrage. Les demandes des utilisateurs ne lisent que les données enregistrées. Si une source ne répond pas, l'app garde les dernières données, l'affiche et réessaie une heure plus tard. À la main : `make refresh`. Dates par source : page « À propos ».
+
 ## Documentation
 
 | Document | Contenu |
@@ -132,7 +135,8 @@ Jeu de départ AlphaForge (31 actifs, 2021-11-12 → 2026-11-12) + ajouts docume
 - **AWS pas encore déployé** : l'infrastructure (SAM) est écrite et validée localement (`cfn-lint`) et le paquet Lambda est construit, mais le déploiement attend les accès de l'équipe (phase 7). Les mesures avec Bedrock (taux de rejet réel du vérificateur, durée et coût par dossier, latence sur AWS) ne sont donc **pas encore mesurées**.
 - Le LLM réel n'a pas encore été appelé : les dossiers de démonstration locale sont rédigés par un LLM simulé déterministe (gabarit), vérifiés par le même vérificateur.
 - Compositions de QQQ et d'ESGV non disponibles (pas de téléchargement automatisable chez les émetteurs ; les dépôts N-PORT de la SEC exigent une adresse de contact déclarée) : ces fonds sont traités comme des blocs opaques, et l'app le dit.
-- Composition historique de SPY non publiée par l'émetteur : en mode machine à remonter le temps, SPY est opaque avant novembre 2026.
+- Composition historique de SPY non publiée par l'émetteur : en mode machine à remonter le temps, SPY est opaque avant la première composition enregistrée (date de `make data`).
+- **Mise à jour des données** : seulement pendant que le serveur local tourne ; la Lambda sert le datapack envoyé au déploiement. La clôture d'un jour apparaît le lendemain matin vers 5 h (Toronto), quand Yahoo a publié les cours et dividendes du jour. Un dividende ajouté encore plus tard n'est pas repris. Compositions de FNB : un instantané par semaine.
 - Preuves ESG limitées à quelques titres (XOM, ENB, ESGV) ; ailleurs « données insuffisantes ».
 - Univers limité aux 31 actifs du jeu de départ ; un titre hors univers est signalé « non couvert ».
 - Valeurs par défaut des clauses et seuils de la politique : hypothèses lisibles, pas une norme réglementaire.

@@ -51,7 +51,9 @@ _DP_BY_PATH: dict = {}
 
 
 def asset_facts(v: AsOf, ticker: str) -> AssetFacts:
-    _DP_BY_PATH[str(v.dp.path)] = v.dp
+    if str(v.dp.path) not in _DP_BY_PATH:
+        _DP_BY_PATH.clear()         # keep one datapack open: each daily refresh brings a new path
+        _DP_BY_PATH[str(v.dp.path)] = v.dp
     return _facts_cached(str(v.dp.path), str(v.day), ticker)
 
 

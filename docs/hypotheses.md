@@ -52,7 +52,7 @@ Ce que le PDF dit et que le contrat traduit en clauses « dites » : Amira veut 
 ## 5. Données
 
 - Délais de publication macro : voir `docs/donnees.md` (S4).
-- « Aujourd'hui » de l'app : 2026-11-14 (dernières données de marché : 2026-11-12 ; les compositions publiées le 12 sont utilisables à partir du 13).
+- « Aujourd'hui » de l'app : la date du jour à Toronto, ou `ULYSSE_ASOF` (démonstrations du datathon : 2026-11-14 ; dernières données de marché : 2026-11-12).
 
 ## 6. « Connaître son client » (ulysse/contract/kyc.py)
 

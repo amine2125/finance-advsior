@@ -1,5 +1,5 @@
 """HTTP API, framework-agnostic: the SAME router serves the local server (FastAPI) and the Lambda
-function URL. Every route takes `as_of` (time machine); default = DEFAULT_ASOF."""
+function URL. Every route takes `as_of` (time machine); default = the current date."""
 from __future__ import annotations
 
 import json
@@ -14,12 +14,13 @@ import numpy as np
 from ulysse import compte, demo, orchestrator, policy, positions, vigie
 from ulysse.adaptation import adaptation
 from ulysse.analytics import core, hype, portfolio as pfm, regime, tools
-from ulysse.config import DEFAULT_ASOF
+from ulysse.config import default_asof
 from ulysse.contract import contradictions, esg
 from ulysse.contract.defaults import Reponses, construire
 from ulysse.contract.evaluate import asset_facts, duree_sous_l_eau, pire_sur_horizon
 from ulysse.contract.schema import Contrat, Profil
-from ulysse.data.datapack import get_datapack
+from ulysse.data import refresh
+from ulysse.data.datapack import DatapackAbsent, get_datapack
 from ulysse.glossaire import glossaire
 from ulysse.llm import get_llm
 from ulysse.store import get_store, now_iso
@@ -138,6 +139,8 @@ def handle(method: str, path: str, query: dict | None = None, body: Any = None, 
                 return e.status, {"erreur": e.message}
             except compte.NonConnecte as e:
                 return 401, {"erreur": str(e), "code": "non_connecte"}
+            except DatapackAbsent:
+                return 503, {"erreur": refresh.message_absence(), "code": "donnees_absentes"}
             except (KeyError, ValueError) as e:
                 return 400, {"erreur": str(e)}
             finally:
@@ -148,7 +151,7 @@ def handle(method: str, path: str, query: dict | None = None, body: Any = None, 
 # ----------------------------------------------------------------------------------------- helpers
 
 def _asof(q) -> str:
-    a = q.get("as_of") or DEFAULT_ASOF
+    a = q.get("as_of") or default_asof()
     if not re.match(r"^\d{4}-\d{2}-\d{2}$", a):
         raise HttpError(400, "as_of doit être au format AAAA-MM-JJ")
     return a
@@ -186,8 +189,8 @@ def _pack(pid: str | None, as_of: str) -> dict:
     if not pid or not compte.peut_voir(pid):
         return {}
     p = get_store().get("signal_packs", f"{pid}@{as_of}")
-    if p is None:      # not pre-computed for this date (e.g. time machine): compute on demand, then cache
-        vigie.executer(as_of, [pid])
+    if p is None or p.get("datapack") != get_datapack().tag:      # not pre-computed for this date, or before a data refresh
+        vigie.executer(as_of, [pid], recherche=False)            # a page is waiting: no slow news source here
         p = get_store().get("signal_packs", f"{pid}@{as_of}") or {}
     return p.get("titres", {})
 
@@ -197,13 +200,13 @@ def _pack(pid: str | None, as_of: str) -> dict:
 @route("GET", "/api/sante")
 def sante(query, body):
     dp = get_datapack()
-    return {"ok": True, "donnees_jusqu_au": str(dp.last_day), "as_of_defaut": DEFAULT_ASOF}
+    return {"ok": True, "donnees_jusqu_au": str(dp.last_day), "as_of_defaut": default_asof()}
 
 
 @route("GET", "/api/config")
 def config(query, body):
     dp = get_datapack()
-    return {"as_of_defaut": DEFAULT_ASOF, "donnees_debut": str(dp.calendar[0]), "donnees_jusqu_au": str(dp.last_day),
+    return {"as_of_defaut": default_asof(), "donnees_version": dp.tag, "fraicheur": refresh.fraicheur(dp), "donnees_debut": str(dp.calendar[0]), "donnees_jusqu_au": str(dp.last_day),
             "llm": get_llm().name, "univers": dp.assets, "mention": "Simulation, pas un conseil financier.", "auth": compte.config_publique(),
             "episodes": {k: {"debut": s, "fin": e, "libelle": l} for k, (s, e, l) in pfm.EPISODES.items()},
             "chocs": {k: {"libelle": l, "chocs": s} for k, (l, s) in pfm.CHOCS.items()}}
@@ -214,7 +217,7 @@ def demo_reset(query, body):
     if compte.mode() == "cognito":
         raise HttpError(403, "Réinitialisation globale désactivée avec les comptes : utilise « Effacer mes données ».")
     r = demo.reset(get_store())
-    r["vigie"] = vigie.executer(DEFAULT_ASOF)
+    r["vigie"] = vigie.executer(default_asof())
     return r
 
 

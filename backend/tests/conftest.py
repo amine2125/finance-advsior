@@ -1,8 +1,14 @@
 import os
+import tempfile
 
 import pytest
 
 os.environ.setdefault("ULYSSE_RECHERCHE_WEB", "0")   # no network in tests: research tools say « données insuffisantes »
+
+# deterministic tests: the datapack built from the kit, a fixed « today », no refresh of the data
+os.environ["ULYSSE_LIVE_DIR"] = os.path.join(tempfile.gettempdir(), "ulysse-tests-no-live-data")
+os.environ["ULYSSE_ASOF"] = "2026-11-14"
+os.environ["ULYSSE_ACTUALISATION"] = "0"
 
 from ulysse.config import DATAPACK_DIR
 

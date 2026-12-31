@@ -82,7 +82,7 @@ export function Spinner({ label }: { label?: string }) {
 export function ErrorBox({ error, onRetry }: { error: ApiError | Error | null | undefined; onRetry?: () => void }) {
   if (!error) return null;
   return (
-    <Notice tone="bad" title="Un problème est survenu">
+    <Notice tone="bad" title={(error as ApiError).code === "donnees_absentes" ? "Données de marché pas encore prêtes" : "Un problème est survenu"}>
       {error.message}
       {onRetry && <button onClick={onRetry} className="ml-2 font-semibold underline">Réessayer</button>}
     </Notice>

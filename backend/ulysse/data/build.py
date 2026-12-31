@@ -14,6 +14,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -21,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from ulysse import __version__
-from ulysse.config import DATAPACK_DIR, EXT_START, KIT_END, KIT_START, MANUAL_DIR, kit_end
+from ulysse.config import DATAPACK_DIR, EXT_START, KIT_END, KIT_START, LIVE_DIR, MANUAL_DIR, kit_end
 from ulysse.data import kit
 from ulysse.data.sources import boc_fred, issuers, wikipedia, yahoo_ext
 
@@ -123,19 +125,24 @@ def macro_series(kit_m: pd.DataFrame, ext: dict[str, pd.DataFrame]) -> dict:
             k = k[k.date >= pd.Timestamp("2021-12-01")]          # kit monthly rows start at the reference month
             e = e[e.date < pd.Timestamp("2021-12-01")]
         s = pd.concat([e, k]).drop_duplicates("date", keep="last").sort_values("date")
-        if sid in MONTHLY_RELEASE_DAY:
-            avail = [(d + pd.offsets.MonthBegin(1)) + pd.Timedelta(days=MONTHLY_RELEASE_DAY[sid] - 1) for d in s.date]
-            rule = f"reference month M -> usable from day {MONTHLY_RELEASE_DAY[sid]} of M+1 (conservative)"
-        else:
-            avail = [d + pd.offsets.BDay(DAILY_LAG_BDAYS) for d in s.date]
-            rule = "usable from the next business day"
+        rule = (f"reference month M -> usable from day {MONTHLY_RELEASE_DAY[sid]} of M+1 (conservative)" if sid in MONTHLY_RELEASE_DAY
+                else "usable from the next business day")
         out[sid] = {
             "label": meta.at[sid, "label"], "unit": meta.at[sid, "unit"], "frequency": meta.at[sid, "frequency"],
             "source": meta.at[sid, "source"], "publication_rule": rule,
             "date": [d.strftime("%Y-%m-%d") for d in s.date], "value": [float(v) for v in s.value],
-            "available_from": [pd.Timestamp(a).strftime("%Y-%m-%d") for a in avail],
+            "available_from": [available_from(sid, d) for d in s.date],
         }
     return out
+
+
+def available_from(sid: str, d: pd.Timestamp) -> str:
+    """Day from which the observation dated `d` may be used."""
+    if sid in MONTHLY_RELEASE_DAY:
+        a = (d + pd.offsets.MonthBegin(1)) + pd.Timedelta(days=MONTHLY_RELEASE_DAY[sid] - 1)
+    else:
+        a = d + pd.offsets.BDay(DAILY_LAG_BDAYS)
+    return a.strftime("%Y-%m-%d")
 
 
 def align(prices: pd.DataFrame, cal: pd.DatetimeIndex, tickers: list[str], col: str) -> np.ndarray:
@@ -149,8 +156,8 @@ def ffill_within_life(a: np.ndarray) -> np.ndarray:
     return df.ffill().to_numpy()
 
 
-def etf_snapshots(refresh: bool) -> dict:
-    """Look-through compositions with as_of and available_from dates."""
+def etf_snapshots(refresh: bool, history: bool = True) -> dict:
+    """Look-through compositions with as_of and available_from dates. `history=False`: today's compositions only."""
     sector_map = issuers.ssga_sector_map(refresh)
     smap = dict(zip(sector_map.holding_ticker, sector_map.sector))
     funds: dict[str, list] = {}
@@ -159,7 +166,7 @@ def etf_snapshots(refresh: bool) -> dict:
         {"ticker": r.holding_ticker, "name": r.name, "weight": round(float(r.weight), 6),
          "sector": smap.get(r.holding_ticker, "Non classé"), "country": "US", "currency": "USD"}
         for r in spy.itertuples() if r.holding_ticker not in ("-", "CASH_USD")], "SSGA daily holdings (public download)")]
-    xiu_hist = issuers.ishares_ca_history("XIU.TO", EXT_START[:7], "2026-10", refresh)
+    xiu_hist = issuers.ishares_ca_history("XIU.TO", EXT_START[:7], "2026-10", refresh) if history else pd.DataFrame()
     xiu_now = issuers.ishares_ca_holdings("XIU.TO", None, refresh)
     snaps = []
     for as_of, g in pd.concat([xiu_hist, xiu_now]).groupby("as_of"):
@@ -255,7 +262,9 @@ def build(fetch: bool = False, out: Path = DATAPACK_DIR) -> dict:
                          ka.assign(source="starter_kit")], ignore_index=True)
     actions = actions[["ex_date", "ticker", "action", "value", "source"]].sort_values(["ticker", "ex_date"])
 
-    out.mkdir(parents=True, exist_ok=True)
+    final, out = out, out.with_name(out.name + ".tmp")      # written aside, then swapped: an interrupted build breaks nothing
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
     np.save(out / "calendar.npy", cal.values.astype("datetime64[D]"))
     np.save(out / "pv_days.npy", days.values.astype("datetime64[D]"))
     for name, arr in {"adj_local": adj, "close_local": close, "adj_cad": adj_cad, "close_cad": close_cad,
@@ -289,6 +298,14 @@ def build(fetch: bool = False, out: Path = DATAPACK_DIR) -> dict:
         "inputs": _input_hashes(),
     }
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
+    old = final.with_name(final.name + ".old")
+    shutil.rmtree(old, ignore_errors=True)
+    if final.exists():
+        os.replace(final, old)
+    os.replace(out, final)
+    shutil.rmtree(old, ignore_errors=True)
+    if final == DATAPACK_DIR:
+        shutil.rmtree(LIVE_DIR, ignore_errors=True)         # refreshed versions extend the datapack that was just replaced
     return meta
 
 

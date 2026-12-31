@@ -17,7 +17,10 @@ export type Me = {
   guide: { tour_done: boolean; lessons: string[] };
 };
 
+/** How fresh each source is: last saved observation, last successful check, last error. */
+export type Fraicheur = { en_cours: boolean; cours_au_moins_au: string; sources: { cle: string; nom: string; jusqu_au: string | null; verifie_le: string | null; erreur: string | null }[] };
 export type Config = {
+  donnees_version: string; fraicheur: Fraicheur;
   as_of_defaut: string; donnees_debut: string; donnees_jusqu_au: string; llm: string; univers: Actif[];
   episodes: Record<string, { debut: string; fin: string; libelle: string }>; chocs?: Record<string, { libelle: string }>; auth?: ServerAuth;
 };
@@ -28,6 +31,7 @@ type Ctx = {
   error: ApiError | null;
   reload: () => Promise<Me | null>;
   config: Config | null;
+  newData: boolean;
   asOf: string;
   inPast: boolean;
   setAsOf: (d: string | null) => void;
@@ -43,11 +47,14 @@ type Ctx = {
 const AppCtx = createContext<Ctx | null>(null);
 const PID_KEY = "ulysse.profil";
 const DATE_KEY = "ulysse.date";
+const CONFIG_POLL_MS = 60_000;
 const get = (s: Storage, k: string) => { try { return s.getItem(k); } catch { return null; } };
 const set = (s: Storage, k: string, v: string | null) => { try { if (v === null) s.removeItem(k); else s.setItem(k, v); } catch { /* private mode */ } };
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [config, setConfig] = useState<Config | null>(null);
+  const [latest, setLatest] = useState<Config | null>(null);
+  const newData = !!config && !!latest && latest.donnees_version !== config.donnees_version;
   const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
   const [auth, setAuth] = useState<AuthState>("loading");
   const [me, setMe] = useState<Me | null>(null);
@@ -58,13 +65,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const inPast = !!config && !!date && date < config.as_of_defaut;
 
   useEffect(() => {
-    api.get<Config>("/config")
-      .then((c) => { const a = configureAuth(c.auth); setConfig(c); setAuthConfig(a); setAuth(a.mode !== "cognito" || signedIn() ? "signedIn" : "signedOut"); })
-      .catch(() => { setError(new ApiError(0, "network", "Le serveur ne répond pas. Vérifiez que le backend est démarré.")); setAuth("signedOut"); });
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const load = () => api.get<Config>("/config")
+      .then((c) => { const a = configureAuth(c.auth); setConfig(c); setAuthConfig(a); setAuth(a.mode !== "cognito" || signedIn() ? "signedIn" : "signedOut"); setError(null); })
+      .catch((e) => {
+        const preparing = (e as ApiError).code === "donnees_absentes";     // first run: the server is still collecting market data
+        setError(preparing ? e : new ApiError(0, "network", "Le serveur ne répond pas. Vérifiez que le backend est démarré.")); setAuth("signedOut");
+        if (preparing) retry = setTimeout(load, 5000);
+      });
+    load();
     const out = () => { setMe(null); setAuth("signedOut"); };
     window.addEventListener("ulysse:deconnecte", out);
-    return () => window.removeEventListener("ulysse:deconnecte", out);
+    return () => { clearTimeout(retry); window.removeEventListener("ulysse:deconnecte", out); };
   }, []);
+
+  // The server refreshes its data by itself: an open page finds out here, and offers to reload (never on its own: a form may be in progress).
+  useEffect(() => {
+    if (!config) return;
+    const t = setInterval(() => { api.get<Config>("/config").then(setLatest).catch(() => { /* next time */ }); }, CONFIG_POLL_MS);
+    return () => clearInterval(t);
+  }, [config]);
 
   const reload = useCallback(async (): Promise<Me | null> => {
     if (!config) return null;
@@ -117,8 +137,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const signUp = async (email: string, password: string, remember = false) => { await cognitoSignUp(email, password, remember); setMe(null); setProfileId(null); setAuth("signedIn"); };
   const signOut = async () => { await cognitoSignOut(); setMe(null); setProfileId(null); setAuth("signedOut"); window.history.replaceState(null, "", "/"); };
 
-  const value = useMemo<Ctx>(() => ({ me, error, reload, config, asOf, inPast, setAsOf, setProfileId, restart, auth, authConfig, signIn, signUp, signOut }),
-    [me, error, reload, config, asOf, inPast, auth, authConfig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const value = useMemo<Ctx>(() => ({ me, error, reload, config, newData, asOf, inPast, setAsOf, setProfileId, restart, auth, authConfig, signIn, signUp, signOut }),
+    [me, error, reload, config, newData, asOf, inPast, auth, authConfig]); // eslint-disable-line react-hooks/exhaustive-deps
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }
 

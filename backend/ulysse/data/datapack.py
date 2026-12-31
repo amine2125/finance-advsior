@@ -10,6 +10,7 @@ Rule (PDF p.14, temporal coherence): analytics never touch the raw arrays; they 
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from datetime import date
 from functools import cached_property
@@ -17,7 +18,8 @@ from pathlib import Path
 
 import numpy as np
 
-from ulysse.config import DATAPACK_DIR
+from ulysse.config import DATAPACK_DIR, LIVE_DIR
+from ulysse.evidence import set_datapack_tag
 
 
 def as_day(d: date | str | np.datetime64 | None) -> np.datetime64 | None:
@@ -26,15 +28,19 @@ def as_day(d: date | str | np.datetime64 | None) -> np.datetime64 | None:
     return np.datetime64(str(d)[:10], "D")
 
 
+class DatapackAbsent(FileNotFoundError):
+    pass
+
+
 class Datapack:
     def __init__(self, path: Path = DATAPACK_DIR):
         self.path = Path(path)
         if not (self.path / "meta.json").exists():
-            raise FileNotFoundError(f"datapack not found in {self.path} — run `make data`")
+            raise DatapackAbsent(f"datapack not found in {self.path} — run `make data`")
         self.meta = json.loads((self.path / "meta.json").read_text(encoding="utf-8"))
         import hashlib
-        from ulysse.evidence import set_datapack_tag
-        tag = hashlib.sha1(json.dumps([self.meta.get("built_at"), self.meta.get("inputs")], sort_keys=True).encode()).hexdigest()[:8]
+        version = [self.meta.get("built_at"), self.meta.get("inputs")] + [self.meta[k] for k in ("refreshed_at",) if k in self.meta]
+        tag = hashlib.sha1(json.dumps(version, sort_keys=True).encode()).hexdigest()[:8]
         self.tag = f"dp{self.meta.get('datapack_version', 0)}-{tag}"
         set_datapack_tag(self.tag)        # every evidence records which datapack it was computed from
         self.assets = self.meta["assets"]
@@ -143,8 +149,18 @@ class AsOf:
 _DP: Datapack | None = None
 
 
+def current_dir() -> Path:
+    """Folder of the newest saved data: the last refreshed version, or the datapack built by `make data`.
+    A version folder never changes once it has its final name, so a view opened on it stays coherent."""
+    versions = [e.name for e in os.scandir(LIVE_DIR) if e.name.startswith("v-")] if LIVE_DIR.is_dir() else []
+    return LIVE_DIR / max(versions) if versions else DATAPACK_DIR
+
+
 def get_datapack() -> Datapack:
+    """The current datapack; a running server switches to a new version at the next call."""
     global _DP
-    if _DP is None:
-        _DP = Datapack()
-    return _DP
+    path, dp = current_dir(), _DP
+    if dp is None or dp.path != path:
+        dp = _DP = Datapack(path)
+    set_datapack_tag(dp.tag)          # a view still open on the previous version may have set its own tag back
+    return dp

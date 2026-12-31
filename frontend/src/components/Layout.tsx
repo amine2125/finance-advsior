@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { Bell, CalendarClock, Check, Compass, GraduationCap, Home, LayoutList, LogOut, Search, Sparkles, UserRound, Users } from "lucide-react";
+import { Bell, CalendarClock, Check, Compass, GraduationCap, Home, LayoutList, LogOut, RefreshCw, Search, Sparkles, UserRound, Users } from "lucide-react";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
@@ -202,6 +202,32 @@ function PastBanner() {
   );
 }
 
+const STALE_DAYS = 5;    // a long weekend with holidays is not a delay
+
+/** Market data: new data to load, a source that failed, or prices that stopped. Silent when all is well. */
+function DataBanner() {
+  const { config, newData } = useApp();
+  if (!config) return null;
+  const { fraicheur: f, donnees_jusqu_au: last } = config;
+  const failed = f.sources.filter((s) => s.erreur);
+  const stale = (Date.parse(config.as_of_defaut) - Date.parse(last)) / 86_400_000 > STALE_DAYS;
+  if (!newData && !failed.length && !stale) return null;
+  return (
+    <div className="border-b border-line bg-primary-50 text-xs text-ink" role="status" data-testid="data-banner">
+      <div className="mx-auto flex max-w-[1100px] flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2 sm:px-8">
+        <RefreshCw className="h-3.5 w-3.5 shrink-0 text-primary-600" />
+        {newData ? <>
+          <span>De nouvelles données de marché sont enregistrées.</span>
+          <button onClick={() => window.location.reload()} className="font-semibold text-primary-600 hover:underline">Actualiser</button>
+        </> : <span className="min-w-0 flex-1">
+          Derniers cours enregistrés : <b className="font-semibold">{date(last)}</b>.{" "}
+          {f.en_cours ? "Mise à jour en cours." : failed.length > 0 && `Sans réponse à la dernière mise à jour : ${failed.map((s) => s.nom).join(", ")}. L'app utilise les dernières données enregistrées.`}
+        </span>}
+      </div>
+    </div>
+  );
+}
+
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <AdvisorProvider>
@@ -209,6 +235,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         <div className="ambient" aria-hidden />
         <TopBar />
         <PastBanner />
+        <DataBanner />
         <main id="contenu" tabIndex={-1} className="outline-none">{children}</main>
         <Tour />
         <AssetSearch />

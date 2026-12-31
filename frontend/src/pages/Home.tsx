@@ -31,7 +31,7 @@ export const signedPct = (v: number | null | undefined) => (v == null ? "" : `${
 
 export type Holding = { asset_id: string; name: string; asset_class: string; accounts: string[]; value_cad: number; weight: number;
   gain_cad: number | null; gain_pct: number | null; day_change_pct: number | null; quantity: number; price_cad: number };
-export type Positions = { as_of: string; total_cad: number; liquidites_cad: number; origine: string; mouvements: any[]; lignes: any[] };
+export type Positions = { as_of: string; donnees_jusqu_au: string; total_cad: number; liquidites_cad: number; origine: string; mouvements: any[]; lignes: any[] };
 
 /** A line of the engine's holdings, with the day's change from the market list (the engine's percents become fractions). */
 export function toHoldings(pos: Positions | null, market: MarketRow[] | undefined): Holding[] {
@@ -54,7 +54,7 @@ type Panel = "invest" | "deposit" | null;
 
 /** Accueil, du plus utile au moins utile : combien j'ai, ce qui attend ma réponse, que faire maintenant, puis le détail. */
 export default function Home() {
-  const { me } = useApp();
+  const { me, config, inPast } = useApp();
   const path = useProfilePath();
   const p = me!.profile!;
   const [tick, setTick] = useState(0);
@@ -94,6 +94,10 @@ export default function Home() {
             <p className="mt-2 font-display text-[44px] font-semibold leading-none tracking-tightest text-ink sm:text-[56px]" data-testid="total-value">
               {pos.data ? <CountUp value={pos.data.total_cad} format={(v) => cad(v, 2)} /> : "…"}
             </p>
+            {pos.data && <p className="mt-2 text-xs text-ink-muted" data-testid="price-date">
+              Cours de clôture au {date(pos.data.donnees_jusqu_au)}
+              {!inPast && config?.donnees_jusqu_au === pos.data.donnees_jusqu_au && config.fraicheur.cours_au_moins_au < config.donnees_jusqu_au && ` (certains titres : ${date(config.fraicheur.cours_au_moins_au)})`}
+            </p>}
             <div className="mt-4 flex flex-wrap gap-2">
               {has && g && <Chip tone={g.gain >= 0 ? "gain" : "loss"}>{signed(g.gain, 0)} · {signedPct(g.pct)} depuis vos achats</Chip>}
               {has && ch != null && <Chip tone={ch >= 0 ? "gain" : "loss"}>{signedPct((hist.data.variation_pct ?? 0) / 100)} sur {RANGES.find((r) => r[0] === days)?.[1]}</Chip>}
