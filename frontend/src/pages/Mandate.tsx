@@ -13,6 +13,7 @@ import { Button, ErrorBox, Spinner } from "../components/ui";
 import { useApi } from "../hooks/useApi";
 import { useApp, useProfilePath } from "../hooks/useApp";
 import { friendly } from "../lib/assets";
+import { aiCalls, aiNotice, author, byModel, Engine, engineOf, Step } from "../lib/ai";
 import { cad, date, pct } from "../lib/format";
 import { describe, REVIEW, requestOf, useLaunch } from "../lib/launch";
 import { clauseShort, levelLabel, NIVEAU, Niveau, Preuve, Signal, StatutClause, vous } from "../lib/ulysse";
@@ -34,7 +35,7 @@ const STEP_UI: Record<string, [string, LucideIcon]> = {
 const STEP_MIN_MS = 650; // each sentence stays long enough to be read, even when a step is instant
 const STALL_MS = 150_000;
 
-type Etape = { etape: string; statut: string; details?: any; preuves?: string[]; duree_ms?: number };
+type Etape = Step;
 
 /** The agents at work: one animated mark and one sentence at a time, then straight to the answer. */
 export function MandateRun() {
@@ -146,13 +147,9 @@ function Orb({ Icon, iconKey, state }: { Icon: LucideIcon; iconKey: string; stat
   );
 }
 
-/** What did the work in each step: deterministic Python, a language model, or both (agents are not decoration). */
-const ENGINE: Record<string, "calcul" | "ia" | "mixte"> = {
-  contexte: "calcul", planification: "mixte", outils: "calcul", gouvernance: "calcul", signal: "calcul", debat: "mixte", redaction: "ia", verification: "calcul", publication: "calcul",
-};
-const ENGINE_FR: Record<string, string> = { calcul: "Calcul Python", ia: "IA (Bedrock)", mixte: "Calcul + IA" };
-const ENGINE_TIP: Record<string, string> = {
-  calcul: "Règles et formules testées, sans modèle de langage",
+const ENGINE_FR: Record<Engine, string> = { calcul: "Code Python", ia: "IA (Bedrock)", mixte: "Code + IA" };
+const ENGINE_TIP: Record<Engine, string> = {
+  calcul: "Règles, formules et gabarits écrits en code, sans modèle de langage",
   ia: "Un modèle de langage rédige ; chaque chiffre cité est vérifié contre les calculs, sinon un gabarit écrit en code prend le relais",
   mixte: "Un modèle de langage propose ; le code valide chaque choix et chaque phrase",
 };
@@ -167,12 +164,13 @@ const AGENT: Record<string, [string, string]> = {
 function stepDetail(e: Etape): string | null {
   const det = e.details ?? {};
   if (e.etape === "contexte" && det.contrat_version) return `Règles version ${det.contrat_version}, données jusqu'au ${date(det.donnees_jusqu_au)}`;
-  if (e.etape === "planification" && det.modules_de_base) return `${det.modules_de_base.length + (det.modules_ajoutes?.length ?? 0)} analyses retenues (planifié par ${det.planifie_par === "repli_code" ? "le code" : det.planifie_par})`;
+  if (e.etape === "planification" && det.modules_de_base) return `${det.modules_de_base.length + (det.modules_ajoutes?.length ?? 0)} analyses retenues (choisies par ${byModel(det.planifie_par) ? "l'IA" : "des règles écrites"})`;
   if (e.etape === "outils" && det.appels) return det.appels.map((a: any) => `${a.libelle}${a.statut === "echec" ? " ✕" : ""}`).join(" · ");
   if (e.etape === "gouvernance" && det.statuts) return `${det.statuts.length} règles évaluées${det.conflits?.length ? `, ${det.conflits.length} contradiction(s)` : ""}`;
   if (e.etape === "signal" && det.niveau) return `${NIVEAU[det.niveau as Niveau]?.label ?? det.niveau} (règles ${(det.regles || []).join(", ")})`;
   if (e.etape === "debat" && det.pour) return `${det.pour.phrases} phrase(s) pour, ${det.contre?.phrases ?? 0} contre`;
-  if (e.etape === "redaction" && det.redige_par) return det.redige_par === "gabarit" ? "Gabarit écrit en code" : `Rédigé par ${det.redige_par}`;
+  if (e.etape === "redaction" && det.redige_par) return `Rédigé par ${author(det.redige_par)}`;
+  if (e.etape === "redaction" && e.statut === "echec") return "L'IA n'a pas répondu : rédigé par un gabarit écrit en code";
   if (e.etape === "verification" && det.essais?.length) return `${det.essais.length} essai(s)${det.repli ? ", repli sur le gabarit" : ""}`;
   if (e.etape === "publication" && det.preuves != null) return `${det.preuves} preuves liées`;
   return null;
@@ -185,7 +183,7 @@ export function Pipeline({ steps }: { steps: Etape[] }) {
     <ol>
       {steps.map((s) => {
         const [agent, task] = AGENT[s.etape] || [s.etape, ""];
-        const engine = ENGINE[s.etape];
+        const engine = engineOf(s);
         const ok = s.statut === "termine";
         const bad = s.statut === "echec" || s.statut === "rejet";
         const detail = stepDetail(s);
@@ -326,6 +324,7 @@ export function MandateResult() {
         </div>
         <p className="mt-4 text-[17px] leading-relaxed text-ink-soft" data-testid="headline">{headline(d, total)}</p>
         {d.as_of !== asOf && <p className="mt-3 flex gap-2.5 rounded-2xl bg-ink/[0.04] px-3.5 py-2.5 text-sm text-ink-soft"><Info className="mt-0.5 h-4 w-4 shrink-0 text-primary-600" />Analyse faite à la date simulée du {date(d.as_of)}.</p>}
+        {aiNotice(d.ia_indisponible) && <p className="mt-3 flex gap-2.5 rounded-2xl bg-ink/[0.04] px-3.5 py-2.5 text-sm text-ink-soft" role="status" data-testid="ai-notice"><Info className="mt-0.5 h-4 w-4 shrink-0 text-primary-600" />{aiNotice(d.ia_indisponible)}</p>}
 
         {kind === "portefeuille" && actions?.valeur_apres != null && actions.limite != null && (
           <div className="mt-7"><ZoneBar label="Part en actions (FNB compris)" max={actions.limite / 100} before={(actions.valeur_avant ?? actions.valeur_apres) / 100} after={actions.valeur_apres / 100} /></div>
@@ -442,7 +441,7 @@ export function MandateResult() {
                 {tab === "checks" && <Checks d={d} />}
                 {tab === "stress" && <Stress preuves={preuves} />}
                 {tab === "debate" && <Debate d={d} preuves={preuves} />}
-                {tab === "trace" && <div><Pipeline steps={d.etapes || []} /><p className="pb-3 text-xs text-ink-muted">Données au {date(d.etapes?.[0]?.details?.donnees_jusqu_au || d.as_of)} · durée totale {((d.duree_totale_ms || 0) / 1000).toFixed(1).replace(".", ",")} s · {(d.usage_llm || []).length} appel(s) au modèle de langage{d.cout_estime_usd > 0 ? ` · ≈ ${d.cout_estime_usd.toFixed(4).replace(".", ",")} $ US` : ""}</p></div>}
+                {tab === "trace" && <div><Pipeline steps={d.etapes || []} /><p className="pb-3 text-xs text-ink-muted">Données au {date(d.etapes?.[0]?.details?.donnees_jusqu_au || d.as_of)} · durée totale {((d.duree_totale_ms || 0) / 1000).toFixed(1).replace(".", ",")} s · {aiCalls(d.usage_llm) ? `${aiCalls(d.usage_llm)} appel(s) à l'IA` : "aucun appel à l'IA"}{d.cout_estime_usd > 0 ? ` · ≈ ${d.cout_estime_usd.toFixed(4).replace(".", ",")} $ US` : ""}</p></div>}
               </div>
             </div>
           </motion.div>
@@ -729,7 +728,7 @@ function Why({ d, preuves }: { d: any; preuves: Record<string, Preuve> }) {
         </div>
       ))}
       <News preuves={preuves} />
-      <p className="text-xs text-ink-muted">Rédigé par : {d.redaction?.redige_par === "gabarit" ? "gabarit écrit en code (sans modèle de langage)" : d.redaction?.redige_par}. Chaque phrase a été vérifiée contre ses preuves ; touchez « preuve » pour voir la méthode.</p>
+      <p className="text-xs text-ink-muted">Rédigé par : {author(d.redaction?.redige_par)}. Chaque phrase a été vérifiée contre ses preuves ; touchez « preuve » pour voir la méthode.</p>
     </div>
   );
 }
@@ -758,6 +757,7 @@ function ProofChip({ p }: { p: Preuve }) {
           {per && <span className="block">Période : {per[0]} → {per[1]}</span>}
           <span className="block">Calculé au {p.date_de_calcul}</span>
           {p.donnees_source?.length > 0 && <span className="block">Sources : {p.donnees_source.join(", ")}</span>}
+          {p.note && <span className="mt-1 block">{p.note}</span>}
           {p.reference && <span className="mt-1 block text-ink-muted">{p.reference}</span>}
           <span className="mt-1 block text-[10px] text-ink-muted">{p.id}</span>
         </span>
@@ -864,7 +864,7 @@ function Debate({ d, preuves }: { d: any; preuves: Record<string, Preuve> }) {
       {sides.map(([k, a]) => (
         <section key={k} className="border-t border-line py-6">
           <h3 className="text-sm font-semibold text-ink">{a?.agent || (k === "pour" ? "Agent Opportunités" : "Agent Risques")}</h3>
-          <p className="mt-1 text-xs text-ink-muted">{k === "pour" ? "Ce qui joue en faveur" : "Ce qui appelle à la prudence"} · rédigé par {a?.redige_par === "gabarit" ? "un gabarit écrit en code" : a?.redige_par}</p>
+          <p className="mt-1 text-xs text-ink-muted">{k === "pour" ? "Ce qui joue en faveur" : "Ce qui appelle à la prudence"} · rédigé par {author(a?.redige_par)}</p>
           {!a?.phrases?.length ? <p className="mt-2 text-sm text-ink-muted">Rien à signaler.</p> : (
             <ul className="mt-3 space-y-3">
               {a.phrases.map((ph: any, i: number) => (

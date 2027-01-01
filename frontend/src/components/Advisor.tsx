@@ -19,7 +19,7 @@ export function AdvisorAvatar({ size = 40 }: { size?: number }) {
 }
 
 type Action = { code: string; libelle: string; lien?: string; params?: Record<string, string>; intention?: any };
-type Msg = { role: "user" | "assistant"; text: string; lines?: string[]; frame?: string[]; actions?: Action[]; error?: boolean };
+type Msg = { role: "user" | "assistant"; text: string; lines?: string[]; frame?: string[]; actions?: Action[]; notice?: string; error?: boolean };
 type Ctx = { open: boolean; setOpen: (v: boolean) => void; ask: (q?: string) => void };
 const AdvisorCtx = createContext<Ctx | null>(null);
 
@@ -36,6 +36,8 @@ export function AdvisorProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [running, setRunning] = useState(false);
+  // Security and amount of the last answer, so that « et 500 $ ? » is understood. Opening another security's page ends it.
+  const last = useRef<{ ticker: string; montant_cad: number | null; page?: string } | null>(null);
 
   const send = useCallback(async (text: string) => {
     const m = text.trim();
@@ -44,11 +46,15 @@ export function AdvisorProvider({ children }: { children: ReactNode }) {
     setRunning(true);
     // On a security page, « et si j'en mettais 2 000 $ ? » is about that security.
     const here = loc.pathname.match(/^\/placement\/([^/]+)/);
+    const page = here ? decodeURIComponent(here[1]) : undefined;
+    const precedent = last.current && (!page || page === last.current.page) ? last.current : undefined;
     try {
-      const r = await api.post<any>(`/profils/${encodeURIComponent(me.pid)}/assistant`, { message: m, as_of: asOf, contexte: here ? { ticker: decodeURIComponent(here[1]) } : {} });
+      const r = await api.post<any>(`/profils/${encodeURIComponent(me.pid)}/assistant`, { message: m, as_of: asOf, contexte: { ticker: page, precedent } });
+      if (r.comprehension?.ticker) last.current = { ticker: r.comprehension.ticker, montant_cad: r.comprehension.montant_cad, page };
       setMsgs((x) => [...x, {
         role: "assistant", text: "", lines: (r.phrases || []).map((p: any) => vous(p.texte)),
         frame: (r.cadre || []).map(vous), actions: r.actions || [],
+        notice: r.ia_indisponible ? `L'IA n'a pas pu reformuler cette réponse (${r.ia_indisponible}) : texte écrit en code.` : undefined,
       }]);
     } catch (e) {
       setMsgs((x) => [...x, { role: "assistant", text: (e as ApiError).status === 429 ? "Beaucoup de questions d'un coup : réessayez dans quelques secondes." : "Désolé, je n'ai pas pu répondre cette fois-ci. Réessayez dans un instant.", error: true }]);
@@ -58,7 +64,7 @@ export function AdvisorProvider({ children }: { children: ReactNode }) {
   }, [running, me?.pid, asOf, loc.pathname]);
 
   const ask = useCallback((q?: string) => { setOpen(true); if (q) send(q); }, [send]);
-  const reset = () => setMsgs([]);
+  const reset = () => { setMsgs([]); last.current = null; };
 
   return (
     <AdvisorCtx.Provider value={{ open, setOpen, ask }}>
@@ -123,7 +129,7 @@ function AdvisorPanel({ open, setOpen, msgs, running, send, reset }:
       {open && (
         <div className="animate-pop fixed inset-0 z-50 flex flex-col overflow-hidden bg-white shadow-lift sm:inset-auto sm:bottom-6 sm:right-6 sm:h-[min(640px,calc(100vh-48px))] sm:w-[400px] sm:rounded-3xl sm:border sm:border-line"
           role="dialog" aria-label={`${ADVISOR_NAME}, votre assistante`} data-testid="advisor-panel">
-          <header className="flex items-center gap-3 border-b border-line bg-white px-4 py-3.5 text-ink">
+          <div className="flex items-center gap-3 border-b border-line bg-white px-4 py-3.5 text-ink">
             <AdvisorAvatar />
             <div className="min-w-0 flex-1">
               <div className="font-semibold">{ADVISOR_NAME} <span className="text-xs font-normal text-ink-muted">· assistante pédagogique</span></div>
@@ -131,7 +137,7 @@ function AdvisorPanel({ open, setOpen, msgs, running, send, reset }:
             </div>
             {msgs.length > 0 && <button onClick={reset} className="rounded-full p-2 text-ink-muted hover:bg-canvas hover:text-ink" aria-label="Nouvelle conversation" title="Nouvelle conversation"><RotateCcw className="h-4 w-4" /></button>}
             <button onClick={() => setOpen(false)} className="rounded-full p-2 text-ink-muted hover:bg-canvas hover:text-ink" aria-label="Fermer"><X className="h-5 w-5" /></button>
-          </header>
+          </div>
 
           <div className="flex-1 space-y-3 overflow-y-auto bg-canvas px-4 py-4">
             <Bubble role="assistant">
@@ -143,6 +149,7 @@ function AdvisorPanel({ open, setOpen, msgs, running, send, reset }:
                   <div className="space-y-1.5">
                     {(m.frame || []).map((f, k) => <p key={`f${k}`} className="text-ink-soft">{f}</p>)}
                     {(m.lines || []).map((l, k) => <p key={k}>{l}</p>)}
+                    {m.notice && <p className="text-xs text-ink-muted" data-testid="chat-ai-notice">{m.notice}</p>}
                     {(m.actions || []).length > 0 && (
                       <div className="flex flex-col items-start gap-1.5 pt-1.5">
                         {m.actions!.map((a) => (

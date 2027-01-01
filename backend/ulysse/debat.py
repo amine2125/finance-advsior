@@ -82,7 +82,7 @@ def _cote(f: dict, preuves: dict[str, Evidence], llm, cote: str) -> dict:
             phrases, u = llm.debattre(f, cote, brouillon, defauts)
             usages.append(u)
         except LLMError as e:
-            essais.append({"essai": k, "resultat": "echec_llm", "erreur": str(e)[:200]})
+            essais.append({"essai": k, "resultat": "echec_llm", "erreur": str(e)[:200], "raison": e.raison})
             break
         defauts = verifier_phrases(phrases, preuves) + ([] if 1 <= len(phrases) <= 4 else ["V5 NOMBRE_DE_PHRASES : 1 à 4 phrases attendues."])
         essais.append({"essai": k, "resultat": "accepte" if not defauts else "rejete", "defauts_nommes": defauts})
@@ -104,6 +104,7 @@ def debattre(f: dict, preuves: dict[str, Evidence], llm) -> dict:
             out[c] = fut.result(timeout=BUDGET_S)
         except FuturesTimeout:
             out[c] = {"agent": COTES[c], "phrases": gabarit(f, c), "redige_par": "gabarit",
-                      "essais": [{"essai": 1, "resultat": "delai_depasse", "erreur": f"plus de {BUDGET_S} s"}], "usage": []}
+                      "essais": [{"essai": 1, "resultat": "delai_depasse", "erreur": f"plus de {BUDGET_S} s",
+                                  "raison": "réponse trop lente du modèle"}], "usage": []}
     out["usage"] = [u for c in COTES for u in out[c].pop("usage")]
     return out
