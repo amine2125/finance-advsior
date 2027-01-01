@@ -67,7 +67,7 @@ export default function AssetSearch() {
                   else if (e.key === "Enter" && rows[i]) go(rows[i].ticker);
                 }}
                 placeholder="Apple, NVDA, Bitcoin, obligations…" aria-label="Nom ou symbole du titre"
-                className="h-14 min-w-0 flex-1 bg-transparent text-[17px] text-ink outline-none placeholder:text-ink-muted/70" />
+                className="h-14 min-w-0 flex-1 bg-transparent text-[17px] text-ink outline-none placeholder:text-ink-muted" />
               <button onClick={() => setOpen(false)} className="grid h-8 w-8 place-items-center rounded-full text-ink-muted hover:bg-ink/[0.05]" aria-label="Fermer"><X className="h-4 w-4" /></button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-2">

@@ -177,13 +177,16 @@ def look_through(v: AsOf, pf: Portfolio) -> dict:
 def ev_transparence(v: AsOf, pf: Portfolio) -> list[Evidence]:
     lt = look_through(v, pf)
     pct = lambda d: {k: x * 100 for k, x in sorted(d.items(), key=lambda kv: -kv[1])}
-    srcs = ["profil:positions (fictives)", "S1+S2:close", "S1+S3:FXUSDCAD", "S7:SSGA", "S8:iShares Canada"]
+    srcs = ["profil:positions (fictives)", "S1+S2:close", "S1+S3:FXUSDCAD", "S7:SSGA", "S8:iShares Canada", "S12:SEC N-PORT"]
     common = dict(sujet=pf.label, as_of=str(v.day), date_de_calcul=v.date, donnees_source=srcs,
                   methode="transparence_fnb_par_composition_publiee",
                   reference="Exposition = Σ poids de la ligne × poids du titre dans le fonds (dernière composition publiée à la date).")
-    note = None
+    notes = []
+    if lt["compositions_utilisees"]:
+        notes.append("Composition des fonds : " + ", ".join(f"{c['fonds']} au {c['composition_au']}" for c in lt["compositions_utilisees"]) + ".")
     if lt["fonds_opaques"]:
-        note = "Composition non disponible à cette date pour : " + ", ".join(lt["fonds_opaques"])
+        notes.append("Composition non disponible à cette date pour : " + ", ".join(lt["fonds_opaques"]) + ".")
+    note = " ".join(notes) or None
     out = [
         evidence(mesure="exposition_classes", libelle="Répartition par classe d'actifs", valeur=pct(lt["classes"]),
                  unite="%", **common, note=note),

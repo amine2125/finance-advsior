@@ -82,7 +82,7 @@ export default function Home() {
   return (
     <PageIn className="mx-auto max-w-[920px] px-5 pb-20 pt-8 sm:px-8 sm:pt-10">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-ink-muted">Bonjour {p.display_name}</p>
+        <h1 className="text-sm text-ink-muted">Bonjour {p.display_name}</h1>
         <HowItWorks topic="home" />
       </div>
       <StarterCard decided={entries.some((e) => e.type === "decision" || e.type === "dossier")} />
@@ -293,7 +293,7 @@ export function DecisionBox({ inputRef, hasHoldings, cash = 0, onInvest }: { inp
         <textarea ref={inputRef} rows={1} value={text} onChange={(e) => setText(e.target.value)} data-testid="mandate-input"
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); start(); } }}
           placeholder="Je veux 2 000 $ de NVIDIA…"
-          className="max-h-40 min-h-[48px] flex-1 resize-none bg-transparent py-3 text-[17px] tracking-[-0.01em] text-ink outline-none placeholder:text-ink-muted/70" />
+          className="max-h-40 min-h-[48px] flex-1 resize-none bg-transparent py-3 text-[17px] tracking-[-0.01em] text-ink outline-none placeholder:text-ink-muted" />
         <motion.button type="submit" disabled={busy || !text.trim()} data-testid="mandate-start" aria-label="Lancer l'analyse"
           whileTap={{ scale: 0.92 }} transition={spring}
           className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-primary-500 text-white shadow-glow transition-colors hover:bg-primary-600 disabled:bg-ink/[0.06] disabled:text-ink-muted disabled:shadow-none">
@@ -452,7 +452,7 @@ function CashRow({ cash, panel, setPanel, onChanged }: { cash: number; panel: Pa
           <AmountPicker value={invAmt} onChange={setInvAmt} presets={[[all, `Tout · ${cad(all)}`], ...steps]} min={50} max={all} testid="invest-amount" />
           <p className="mb-2.5 mt-5 font-semibold tracking-[-0.01em] text-ink">Dans quel placement ?</p>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher : XIU, obligations, Apple…" aria-label="Rechercher un placement"
-            className="mb-2.5 h-10 w-full max-w-[320px] rounded-2xl bg-white/70 px-4 text-sm text-ink outline-none hairline placeholder:text-ink-muted/70 focus:shadow-glow" data-testid="invest-search" />
+            className="mb-2.5 h-10 w-full max-w-[320px] rounded-2xl bg-white/70 px-4 text-sm text-ink outline-none hairline placeholder:text-ink-muted focus:shadow-glow" data-testid="invest-search" />
           <div className="flex flex-wrap gap-1.5" role="radiogroup">
             {shown.map((a) => (
               <motion.button key={a.ticker} type="button" role="radio" aria-checked={ticker === a.ticker} whileTap={{ scale: 0.96 }} onClick={() => setTicker(a.ticker)} data-testid={`invest-${a.ticker}`}

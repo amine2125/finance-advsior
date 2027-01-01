@@ -1,5 +1,5 @@
-"""LLM roles (decision D-031): PLAN (choose analysis modules) and WRITE (dossier text from evidence;
-draft clauses from free text). Never compute, never decide a signal level.
+"""LLM roles (decision D-031): PLAN (choose analysis modules) and WRITE (dossier text and assistant answers, from
+evidence). Never compute, never decide a signal level.
 
 MockLLM    : deterministic, offline (tests, local mode). Can inject a named defect (demo 6).
 BedrockLLM : Claude on Amazon Bedrock through the official Anthropic SDK (AnthropicBedrockMantle),
@@ -11,9 +11,10 @@ import copy
 import json
 import os
 import re
+from functools import cached_property
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from ulysse import writer
 
@@ -52,7 +53,20 @@ class ReponseAssistant(BaseModel):
 
 
 class LLMError(RuntimeError):
-    pass
+    """The model gave nothing usable: the caller falls back to its template and shows `raison` to the person."""
+    def __init__(self, message: str, raison: str = "réponse inutilisable du modèle"):
+        super().__init__(message)
+        self.raison = raison
+
+
+RAISONS_HTTP = {401: "accès refusé par Amazon Bedrock", 403: "accès refusé par Amazon Bedrock",
+                404: "modèle introuvable ou non activé dans Amazon Bedrock", 429: "trop de demandes à Amazon Bedrock"}
+PLAFOND_ATTEINT = "plafond de dépense du jour atteint"
+
+
+def appels_reels(usages: list[dict]) -> list[dict]:
+    """Calls answered by a real model: the mock's are not AI calls."""
+    return [u for u in usages if u["modele"] != "mock"]
 
 
 def _usage(resp=None, model: str = "mock") -> dict:
@@ -181,21 +195,22 @@ class BedrockLLM:
     name = "bedrock"
 
     def __init__(self, model: str | None = None, region: str | None = None):
-        from anthropic import AnthropicBedrockMantle   # official SDK, Bedrock (Messages API) client
         self.model = model or os.environ.get("ULYSSE_BEDROCK_MODEL", "anthropic.claude-opus-5-5")
-        self.client = AnthropicBedrockMantle(aws_region=region or os.environ.get("AWS_REGION", "ca-central-1"))
+        self.region = region or os.environ.get("AWS_REGION", "ca-central-1")
+
+    @cached_property
+    def client(self):
+        from anthropic import AnthropicBedrockMantle   # official SDK, Bedrock (Messages API) client
+        return AnthropicBedrockMantle(aws_region=self.region)
 
     def _parse(self, system: str, user: str, schema, effort: str, max_tokens: int):
-        import anthropic
         try:
             resp = self.client.messages.parse(
                 model=self.model, max_tokens=max_tokens, system=system,
                 output_config={"effort": effort},
                 messages=[{"role": "user", "content": user}], output_format=schema)
-        except anthropic.APIStatusError as e:
-            raise LLMError(f"Bedrock {e.status_code}: {e.message}") from e
-        except anthropic.APIConnectionError as e:
-            raise LLMError(f"Bedrock connexion: {e}") from e
+        except Exception as e:  # noqa: BLE001 - refused, unreachable, no AWS credentials, SDK missing: an analysis never depends on the AI
+            raise LLMError(f"Bedrock : {type(e).__name__} : {e}"[:300], _raison(e)) from e
         if resp.stop_reason == "refusal":
             raise LLMError("refus du modèle")
         if resp.stop_reason == "max_tokens" or resp.parsed_output is None:
@@ -234,6 +249,17 @@ class BedrockLLM:
             payload["consigne"] = "Le vérificateur a rejeté ta version précédente pour les défauts nommés ci-dessus. Corrige-les."
         out, usage = self._parse(SYSTEM_DEBAT.format(agent=agent, role=role), json.dumps(payload, ensure_ascii=False), ReponseAssistant, "low", 2000)
         return [p.model_dump() for p in out.phrases], usage
+
+
+def _raison(e: Exception) -> str:
+    code = getattr(e, "status_code", None)
+    if code:
+        return RAISONS_HTTP.get(code, f"erreur {code} d'Amazon Bedrock")
+    if isinstance(e, ValidationError):
+        return "réponse inutilisable du modèle"
+    if "credential" in str(e).lower() or "SSO" in type(e).__name__:     # the SDK raises a bare RuntimeError, botocore its own types
+        return "aucun identifiant AWS valide"
+    return "Amazon Bedrock injoignable"
 
 
 def get_llm(kind: str | None = None):

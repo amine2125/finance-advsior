@@ -35,6 +35,7 @@ def base(tmp_path, monkeypatch):
     for m, f in ((yahoo_ext, "fetch"), (boc_fred, "boc"), (boc_fred, "fred"), (wikipedia, "download_all")):
         monkeypatch.setattr(m, f, _down)
     monkeypatch.setattr("ulysse.data.build.etf_snapshots", _down)
+    monkeypatch.setattr("ulysse.data.build.add_sec_filings", _down)
     set_store(LocalStore(tmp_path / "etat"))
     dp = datapack.get_datapack()
     assert str(dp.last_day) == "2022-09-09"
@@ -153,6 +154,24 @@ def test_macro_appends_only_later_observations(base, monkeypatch):
     _run("2022-09-12")
     m = datapack.get_datapack().macro["DGS10"]
     assert m == {"date": ["2022-09-08", "2022-09-09"], "value": [1.0, 2.0], "available_from": ["2022-09-09", "2022-09-12"]}
+
+
+def test_up_to_date_series_is_not_asked_again(base, monkeypatch):
+    """The Bank of Canada answers HTTP 400 to a window that ends before it starts: it looked like a failed refresh."""
+    r = refresh.run(datetime.fromisoformat("2022-09-09T10:00:00+00:00"), only=["macro_ca", "macro_us"])      # saved up to the 8th
+    assert r["erreurs"] == {}
+
+
+def test_sec_compositions_are_refreshed_apart_from_the_issuers(base, monkeypatch):
+    def add(funds, universe, asked):
+        funds["QQQ"] = [{"as_of": "2022-06-30", "available_from": "2022-08-30", "source": "SEC", "holdings": []}]
+        return True
+    monkeypatch.setattr("ulysse.data.build.add_sec_filings", add)
+    assert refresh.run(datetime.fromisoformat("2022-09-13T10:00:00+00:00"), only=["fnb_sec"])["ajouts"] == ["fnb_sec"]
+    dp = datapack.get_datapack()
+    ends = {s["cle"]: s["jusqu_au"] for s in refresh.fraicheur(dp)["sources"]}
+    assert ends["fnb_sec"] == "2022-06-30" and ends["fnb"] == str(dp.calendar[0])
+    assert dp.asof("2022-08-29").etf_snapshot("QQQ") is None and dp.asof("2022-08-30").etf_snapshot("QQQ")
 
 
 def test_all_sources_down_keeps_serving_and_says_so(base):

@@ -5,7 +5,7 @@ snapshot dated <= t - 1 business day (published the next business day).
 - SSGA: SPY daily holdings (current only) and the 11 Select Sector SPDR funds, whose membership
   gives the GICS sector of each S&P 500 constituent (same issuer, same date).
 - iShares Canada: XIU (current + month-end history via the product page's 'as of' selector) and XBB.
-QQQ and ESGV: the issuers do not offer an automatable public download; see docs/donnees.md."""
+QQQ, ESGV and the past of SPY: no automatable download at the issuers; see nport.py."""
 from __future__ import annotations
 
 import io

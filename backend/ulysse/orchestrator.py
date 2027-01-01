@@ -22,7 +22,7 @@ from ulysse.data.datapack import get_datapack
 from ulysse.dossier import ev_decision, ev_option, ev_profil, ev_statut
 from ulysse.evidence import Evidence
 from ulysse.governance import gouverner
-from ulysse.llm import LLMError, MockLLM, get_llm
+from ulysse.llm import PLAFOND_ATTEINT, LLMError, MockLLM, appels_reels, get_llm
 from ulysse.store import now_iso
 
 ETAPES = ["contexte", "planification", "outils", "gouvernance", "signal", "debat", "redaction", "verification", "publication"]
@@ -62,7 +62,7 @@ def _budget_ok(store) -> bool:
 def executer(store, did: str, llm=None) -> dict:
     llm = llm or get_llm()
     if not isinstance(llm, MockLLM) and not _budget_ok(store):
-        llm = _Plafond()        # daily LLM budget reached: template only, and the trace says so
+        llm = _Plafond()        # daily LLM budget reached: written rules and templates only, and the dossier says so
     d = store.get("dossiers", did)
     trace: list[dict] = []
     t_all = time.perf_counter()
@@ -103,22 +103,24 @@ def executer(store, did: str, llm=None) -> dict:
         t0 = time.perf_counter()
         step("planification", "en_cours")
         cat = tools.catalog()
-        rejets, usage_total = [], []
+        rejets, usage_total, pannes = [], [], []                # pannes: why the AI, when asked for, gave nothing
         try:
             plan, u = llm.planifier(ctx_llm, cat)
-            usage_total.append(u)
-            choisis = []
-            for a in plan.appels:
-                if a.outil not in tools.TOOLS:
-                    rejets.append(f"outil inconnu « {a.outil} » rejeté")
-                    continue
-                params = _coerce(a.outil, {p.nom: p.valeur for p in a.parametres}, rejets)
-                if params is not None:
-                    choisis.append((a.outil, params))
             planifie_par = llm.name
         except LLMError as e:
-            choisis, planifie_par = [], "repli_code"
-            rejets.append(f"planificateur indisponible ({e}) : modules de base seulement")
+            plan, u = MockLLM().planifier(ctx_llm, cat)
+            planifie_par = "repli_code"
+            pannes.append(e.raison)
+            rejets.append(f"planificateur indisponible ({e}) : analyses choisies par les règles écrites")
+        usage_total.append(u)
+        choisis = []
+        for a in plan.appels:
+            if a.outil not in tools.TOOLS:
+                rejets.append(f"outil inconnu « {a.outil} » rejeté")
+                continue
+            params = _coerce(a.outil, {p.nom: p.valeur for p in a.parametres}, rejets)
+            if params is not None:
+                choisis.append((a.outil, params))
         appels = base_tools(it) + [c for c in choisis if c[0] not in {b[0] for b in base_tools(it)}]
         step("planification", "termine", {"planifie_par": planifie_par, "modules_de_base": [b[0] for b in base_tools(it)],
                                           "modules_ajoutes": [c[0] for c in choisis], "rejets": rejets,
@@ -193,6 +195,7 @@ def executer(store, did: str, llm=None) -> dict:
         step("debat", "en_cours")
         deb = debat.debattre(faits, preuves, llm)
         usage_total += deb.pop("usage")
+        pannes += [x["raison"] for c in debat.COTES for x in deb[c]["essais"] if "raison" in x]
         step("debat", "termine", {c: {"agent": deb[c]["agent"], "redige_par": deb[c]["redige_par"], "phrases": len(deb[c]["phrases"]),
                                       "essais": deb[c]["essais"]} for c in debat.COTES},
              sorted({i for c in debat.COTES for ph in deb[c]["phrases"] for i in ph["preuves"]}), t0)
@@ -207,6 +210,7 @@ def executer(store, did: str, llm=None) -> dict:
                 usage_total.append(u)
             except LLMError as e:
                 essais.append({"essai": k, "resultat": "echec_llm", "erreur": str(e)})
+                pannes.append(e.raison)
                 step("redaction", "echec", {"essais": essais}, [], t0)
                 break
             step("redaction", "termine", {"essai": k, "redige_par": brouillon.get("redige_par")}, [], t0)
@@ -230,12 +234,14 @@ def executer(store, did: str, llm=None) -> dict:
 
         # 8. publication ---------------------------------------------------------------------------------------
         t0 = time.perf_counter()
+        usage_total = appels_reels(usage_total)
         cout = _cout(usage_total)
         if cout:
             store.incr("llm_cout", time.strftime("%Y-%m-%d"), cout)
         d.update({"etat": "termine", "termine_le": now_iso(), "duree_totale_ms": round((time.perf_counter() - t_all) * 1000, 1),
                   "redaction": redaction, "debat": deb, "signal": sig.model_dump(), "essais_verification": essais,
                   "preuves": {k: e.model_dump() for k, e in preuves.items()}, "usage_llm": usage_total, "cout_estime_usd": cout,
+                  "ia_indisponible": {"raison": pannes[0], "partout": not usage_total} if pannes else None,
                   "gouvernance": {k: g[k] for k in ("conflits", "informations_manquantes", "controles")}})
         step("publication", "termine", {"phrases": sum(len(s["phrases"]) for s in redaction["sections"]),
                                         "preuves": len(preuves), "cout_estime_usd": cout}, [], t0)
@@ -294,10 +300,10 @@ class _Plafond(MockLLM):
     name = "plafond_quotidien_atteint"
 
     def planifier(self, *a, **k):
-        raise LLMError("plafond quotidien de dépense LLM atteint")
+        raise LLMError("plafond quotidien de dépense LLM atteint", PLAFOND_ATTEINT)
 
     def rediger(self, *a, **k):
-        raise LLMError("plafond quotidien de dépense LLM atteint")
+        raise LLMError("plafond quotidien de dépense LLM atteint", PLAFOND_ATTEINT)
 
     def debattre(self, *a, **k):
-        raise LLMError("plafond quotidien de dépense LLM atteint")
+        raise LLMError("plafond quotidien de dépense LLM atteint", PLAFOND_ATTEINT)

@@ -219,4 +219,6 @@ def test_governance_makes_checks_visible(dp):
     pf = pfm.from_allocation(dp, prof.allocation.capital_cad, prof.allocation.poids, prof.allocation.constitue_le, as_of="2026-11-14")
     g = gouverner(v, prof, con, pf, {"type": "ordre", "ticker": "XOM", "montant_cad": 5000})
     assert len(g["statuts"]) == len(con.clauses) and g["controles"]
-    assert any(m["code"] == "M1" for m in g["informations_manquantes"])   # ESGV composition not available
+    assert not any(m["code"] == "M1" for m in g["informations_manquantes"])   # ESGV: last report filed with the SEC
+    g = gouverner(dp.asof("2019-12-16"), prof, con, pf, {"type": "ordre", "ticker": "XOM", "montant_cad": 5000})
+    assert any(m["code"] == "M1" and "ESGV" in m["message"] for m in g["informations_manquantes"])   # first report: January 2020

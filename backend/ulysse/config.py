@@ -30,6 +30,7 @@ SEED = 20261114                 # every random procedure is seeded with this
 
 # Generic, non-personal user agent for public APIs (Wikimedia asks for an identifiable UA)
 USER_AGENT = os.environ.get("ULYSSE_USER_AGENT", "ULYSSE-datathon-prototype/0.1 (educational, non-commercial)")
+SEC_USER_AGENT = os.environ.get("ULYSSE_SEC_USER_AGENT", "ULYSSE datathon prototype ulysse-demo@example.org")    # the SEC asks for a contact
 
 
 def kit_end() -> str:

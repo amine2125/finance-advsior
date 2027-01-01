@@ -58,7 +58,7 @@ export default function AmountPicker({ value, onChange, presets, min = 1, max, t
           <label className={clsx("flex w-full max-w-[240px] items-center rounded-2xl bg-white/70 px-4 hairline transition-shadow focus-within:shadow-glow", problem && "ring-1 ring-accent-600")}>
             <input ref={input} autoFocus={autoFocus} inputMode="decimal" value={text} onChange={(e) => type(e.target.value)} placeholder="Ex. 1 500"
               aria-label="Montant en dollars canadiens" aria-invalid={!!problem} data-testid={testid && `${testid}-input`}
-              className="tabular-nums h-11 min-w-0 flex-1 bg-transparent text-[17px] text-ink outline-none placeholder:text-ink-muted/70" />
+              className="tabular-nums h-11 min-w-0 flex-1 bg-transparent text-[17px] text-ink outline-none placeholder:text-ink-muted" />
             <span className="text-sm text-ink-muted">$ CA</span>
           </label>
           {problem && <p className="mt-1.5 text-xs text-accent-700">{problem}</p>}

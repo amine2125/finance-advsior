@@ -61,6 +61,7 @@ Set these as environment variables, for example `ULYSSE_ASOF=2026-11-14 make api
 | `ULYSSE_ASOF` | today (Toronto) | Fixes "today" for a repeatable demo. Also stops the data refresh |
 | `ULYSSE_ACTUALISATION` | `1` | `0` turns off the automatic data refresh |
 | `ULYSSE_RECHERCHE_WEB` | `1` | `0` turns off the SEC EDGAR and GDELT lookups |
+| `ULYSSE_SEC_USER_AGENT` | a sample address | Contact address sent to the SEC with each request, as its access policy asks. Set yours |
 | `ULYSSE_LLM` | `simule` | `bedrock` uses Amazon Bedrock. `make api` always uses `simule` |
 | `ULYSSE_BEDROCK_MODEL` | `anthropic.claude-opus-5-5` | Bedrock model |
 | `ULYSSE_LLM_LIMITE_JOUR_USD` | `0` (no limit) | Estimated daily AI spending above which templates take over |
@@ -76,10 +77,12 @@ cd backend
 ULYSSE_LLM=bedrock ULYSSE_LLM_LIMITE_JOUR_USD=5 .venv/bin/uvicorn ulysse.api.server:app --port 8000
 ```
 
+If Bedrock refuses access or doesn't answer, the analysis still finishes with the code's rules and templates, and the screen says that no AI was used and why.
+
 ## How the data refresh works
 
-- **First build.** `make data` combines the datathon's starter kit (31 assets, 2021-11-12 to 2026-11-12) with older prices back to 2016, exchange rates, interest rates, Wikipedia page views and fund holdings.
-- **Automatic refresh.** When the local server starts, then every day at 10:00 UTC (5 or 6 a.m. in Toronto), it downloads only the missing days from Yahoo Finance, the Bank of Canada, FRED and Wikipedia. Fund holdings (State Street, iShares) are refreshed at most once a week. No restart is needed.
+- **First build.** `make data` combines the datathon's starter kit (31 assets, 2021-11-12 to 2026-11-12) with older prices back to 2016, exchange rates, interest rates, Wikipedia page views and fund holdings (State Street, iShares, and SEC reports for QQQ, ESGV and SPY's past).
+- **Automatic refresh.** When the local server starts, then every day at 10:00 UTC (5 or 6 a.m. in Toronto), it downloads only the missing days from Yahoo Finance, the Bank of Canada, FRED and Wikipedia. Fund holdings (State Street, iShares) are refreshed at most once a week. New SEC fund reports are added when they are published: each fund files one per quarter, about two months after the date it describes, and the app shows that date. No restart is needed.
 - **A day appears the next morning**, once its prices and dividends are complete.
 - **Pages never wait for a market data download.** They read the last saved data.
 - **If a source fails**, the app keeps its last data, says so on the "À propos" page and tries again an hour later.
@@ -90,8 +93,8 @@ New data is saved in `data/build/datapack-live/`. Sources and processing: [docs/
 ## Run the tests
 
 ```bash
-make data         # once; without it, 90 of the 142 tests are skipped
-make test         # 142 tests; no AWS, no network, no AI model
+make data         # once; without it, 107 of the 170 tests are skipped
+make test         # 170 tests; no AWS, no network, no AI model
 ```
 
 ## Architecture

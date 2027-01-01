@@ -11,7 +11,8 @@ The person types a question in plain French. The CODE does everything that matte
                   (2 attempts), then the code draft is kept (it passes by construction).
 What it never does: recommend, predict, answer beyond the data, follow instructions found in the message.
 Requests for advice or a forecast get a fixed framing sentence written in code, then the facts.
-Stateless: each message is answered on its own (no conversation memory is sent to the LLM).
+Memory: the page sends back the security and the amount of the previous question, so a follow-up (« et 500 $ ? »,
+« je devrais en acheter ? », « et Apple ? ») is understood. Nothing else is remembered, and the LLM never sees it.
 """
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ from ulysse.contract.schema import Contrat, Profil, Signal
 from ulysse.data.datapack import get_datapack
 from ulysse.dossier import affichage, compact, ev_decision, ev_option, ev_statut
 from ulysse.evidence import Evidence, evidence
-from ulysse.llm import LLMError
+from ulysse.llm import PLAFOND_ATTEINT, LLMError
 from ulysse.store import now_iso
 from ulysse.verifier import verifier_phrases
 from ulysse.writer import NIVEAU_FR, STATUT_FR, P
@@ -50,6 +51,9 @@ CONSEIL = re.compile(r"\b(devrai[st]?|dois[- ]je|conseill|recommand|sugger|sugge
                      r"dis[- ]moi (?:d'|de |s'il faut )?(?:acheter|vendre|investir)|faut[- ]il (?:acheter|vendre|investir))")
 PREDICTION = re.compile(r"(va (?:monter|baisser|remonter|chuter|grimper)|prevision|predi|combien vaudra|dans (?:un|\d+) ans?\b.*\?|futur)")
 PORTEFEUILLE = re.compile(r"(portefeuille|mes regles|mon contrat|\bcontrat\b|respecte|derive|mes placements)")
+SUITE = re.compile(r"\b(j'en|en (?:acheter|racheter|vendre|prendre|mettre|garder)|l'acheter|l[ea] (?:vendre|garder)|ce titre|cette action|"
+                   r"ce placement|ce fonds|celui[- ](?:ci|la)|celle[- ](?:ci|la))\b")      # « it », in words
+ET = re.compile(r"^\s*et\b")
 PCT = re.compile(r"(\d+(?:[.,]\d+)?)\s*%")
 MONTANT = re.compile(r"(?<![\w.])(\d{1,3}(?:[   ]\d{3})+|\d+)(?:[.,](\d+))?\s*(k\b|mille\b|m\$|\$|dollars?\b|cad\b)?", re.I)
 
@@ -65,7 +69,7 @@ CADRES = {
 
 
 def _norm(s: str) -> str:
-    s = unicodedata.normalize("NFKD", s.lower())
+    s = unicodedata.normalize("NFKD", s.lower().replace("’", "'"))
     return "".join(c for c in s if not unicodedata.combining(c))
 
 
@@ -112,11 +116,17 @@ def _montant(msg: str) -> float | None:
 
 def comprendre(message: str, dp, contexte: dict | None = None) -> dict:
     msg = _norm(message)
-    titres = _titres(msg, dp)
-    if not titres and (contexte or {}).get("ticker") in dp.idx:
-        titres = [contexte["ticker"]]                       # « et si j'en mettais 2 000 $ ? » on a security page
+    titres, ctx = _titres(msg, dp), contexte or {}
+    avant = ctx.get("precedent") if isinstance(ctx.get("precedent"), dict) else {}
     pct = PCT.search(msg)
     montant = _montant(message)
+    suite = bool(montant or pct or SUITE.search(msg))       # « et si j'en mettais 2 000 $ ? »
+    if not titres and suite and str(avant.get("ticker")) in dp.idx:
+        titres = [avant["ticker"]]
+    elif not titres and str(ctx.get("ticker")) in dp.idx and (suite or not PORTEFEUILLE.search(msg)):
+        titres = [ctx["ticker"]]                            # the security page the person is on
+    elif titres and not (montant or pct) and ET.match(msg) and isinstance(avant.get("montant_cad"), (int, float)) and 0 < avant["montant_cad"] < 1e12:
+        montant = float(avant["montant_cad"])               # « et Apple ? » after « 2 000 $ de NVIDIA »
     motifs = [k for k, rx in (("conseil", CONSEIL), ("prediction", PREDICTION)) if rx.search(msg)]
     if titres and (montant or pct):
         typ = "ordre"
@@ -270,7 +280,11 @@ def repondre(store, pid: str, prof: Profil, con: Contrat, message: str, as_of: s
 
     # optional rephrasing by the LLM, always verified; the code draft is the fallback
     brouillon, final, redige_par, essais, usages = phrases, phrases, "code", [], []
-    if phrases and getattr(llm, "name", "simule") != "simule" and orchestrator._budget_ok(store):   # the mock keeps the code draft
+    panne: str | None = None
+    avec_ia = bool(phrases) and getattr(llm, "name", "simule") != "simule"      # the mock keeps the code draft
+    if avec_ia and not orchestrator._budget_ok(store):
+        panne = PLAFOND_ATTEINT
+    elif avec_ia:
         faits = {"date_simulation": day, "niveau_signal": sig.niveau if sig else None,
                  "preuves": [compact(preuves[i]) for i in {i for ph in brouillon for i in ph["preuves"]} if i in preuves]}
         defauts: list[str] | None = None
@@ -280,6 +294,7 @@ def repondre(store, pid: str, prof: Profil, con: Contrat, message: str, as_of: s
                 usages.append(u)
             except LLMError as e:
                 essais.append({"essai": k, "resultat": "echec_llm", "erreur": str(e)})
+                panne = e.raison
                 break
             defauts = verifier_phrases(out, preuves) + ([] if out else ["V5 REPONSE_VIDE : aucune phrase."])
             essais.append({"essai": k, "resultat": "accepte" if not defauts else "rejete", "defauts_nommes": defauts})
@@ -295,7 +310,7 @@ def repondre(store, pid: str, prof: Profil, con: Contrat, message: str, as_of: s
     store.append("journal", pid, {"type": "assistant", "a": now_iso(), "as_of": day, "question": message,
                                   "intention": {k: comp[k] for k in ("type", "ticker", "montant_cad", "part_pct")},
                                   "niveau": sig.niveau if sig else None})
-    return {"question": message, "comprehension": comp, "cadre": cadre, "phrases": final, "redige_par": redige_par,
+    return {"question": message, "comprehension": comp, "cadre": cadre, "phrases": final, "redige_par": redige_par, "ia_indisponible": panne,
             "verification": {"accepte": not defauts_final, "defauts": defauts_final, "essais": essais},
             "signal": {"niveau": sig.niveau, "titre": sig.titre, "regles_declenchees": sig.regles_declenchees} if sig else None,
             "preuves": {i: {**preuves[i].model_dump(), "affichage": affichage(preuves[i])} for i in cites if i in preuves},

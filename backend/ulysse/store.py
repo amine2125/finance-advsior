@@ -39,9 +39,9 @@ class LocalStore:
 
     def get(self, kind: str, key: str, default: Any = None) -> Any:
         p = self._path(kind, key)
-        if not p.exists():
-            return default
         with _LOCK:
+            if not p.exists():
+                return default
             return json.loads(p.read_text(encoding="utf-8"))
 
     def list(self, kind: str) -> list[str]:

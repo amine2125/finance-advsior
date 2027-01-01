@@ -236,7 +236,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         <TopBar />
         <PastBanner />
         <DataBanner />
-        <main id="contenu" tabIndex={-1} className="outline-none">{children}</main>
+        <main id="contenu" tabIndex={-1} className="min-h-screen outline-none">{children}</main>
         <Tour />
         <AssetSearch />
         <footer className="mx-auto flex max-w-6xl flex-wrap items-start justify-between gap-3 px-4 pb-10 pt-10 sm:px-6"><Disclaimer className="max-w-2xl" />

@@ -107,8 +107,11 @@ def test_cpi_publication_lag(dp):
     assert obs[-1] == np.datetime64("2021-10-01")
 
 
-def test_time_machine_has_no_current_spy_composition(dp):
-    assert dp.asof("2021-12-15").etf_snapshot("SPY") is None
+def test_time_machine_uses_the_composition_known_at_the_date(dp):
+    spy = dp.asof("2021-12-15").etf_snapshot("SPY")                 # report of 2021-09-30, filed on 2021-11-26
+    assert (spy["as_of"], spy["available_from"]) == ("2021-09-30", "2021-11-29")
+    assert dp.asof("2021-11-26").etf_snapshot("SPY")["as_of"] == "2021-06-30"
+    assert dp.asof("2019-06-03").etf_snapshot("SPY") is None        # before the first machine-readable report
     assert dp.asof("2021-12-15").etf_snapshot("XIU.TO")["as_of"] == "2021-11-30"
 
 

@@ -119,7 +119,8 @@ def vue(prof: Profil, as_of: str) -> dict:
     for x in val["lignes"]:
         t = x["ticker"]
         c = cout.get(t)
-        lignes.append({**x, "nom": dp.asset[t]["name"], "classe": dp.asset[t]["asset_class"], "devise": dp.asset[t]["currency"],
+        compo = v.etf_snapshot(t) if dp.asset[t]["asset_class"] == "etf_equity" else None
+        lignes.append({**x, "composition_au": compo["as_of"] if compo else None, "nom": dp.asset[t]["name"], "classe": dp.asset[t]["asset_class"], "devise": dp.asset[t]["currency"],
                        "cout_cad": c, "gain_cad": (x["valeur_cad"] - c) if c else None,
                        "gain_pct": ((x["valeur_cad"] / c - 1) * 100) if c else None, "comptes": sorted(comptes.get(t, []))})
     mvts = [m for m in (rec or {}).get("mouvements", []) if m["date"] <= as_of]

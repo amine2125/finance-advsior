@@ -45,6 +45,24 @@ def test_page_context_supplies_the_security(dp):
 
 
 @pytest.mark.datapack
+@pytest.mark.parametrize("msg,ctx,typ,ticker,montant", [
+    ("Et 500 $ ?", {"precedent": {"ticker": "NVDA", "montant_cad": 2000}}, "ordre", "NVDA", 500),
+    ("Est-ce que je devrais en acheter ?", {"precedent": {"ticker": "TSLA"}}, "titre", "TSLA", None),
+    ("et si j’en mettais 2 000 $ ?", {"ticker": "AAPL", "precedent": {"ticker": "TSLA"}}, "ordre", "TSLA", 2000),   # the latest one named
+    ("Et Apple ?", {"precedent": {"ticker": "NVDA", "montant_cad": 2000}}, "ordre", "AAPL", 2000),                   # same amount
+    ("Est-ce que Tesla me convient ?", {"precedent": {"ticker": "NVDA", "montant_cad": 2000}}, "titre", "TSLA", None),
+    ("Mon portefeuille respecte-t-il mes règles ?", {"ticker": "NVDA", "precedent": {"ticker": "NVDA"}}, "portefeuille", None, None),
+    ("merci", {"precedent": {"ticker": "NVDA", "montant_cad": 2000}}, "aide", None, None),                            # not a follow-up
+    ("Et 500 $ ?", {"precedent": {"ticker": "INCONNU", "montant_cad": "x"}}, "sans_titre", None, 500),
+    ("Et 500 $ ?", {"precedent": "n'importe quoi"}, "sans_titre", None, 500),
+])
+def test_follow_up_uses_the_previous_question(dp, msg, ctx, typ, ticker, montant):
+    from ulysse.assistant import comprendre
+    c = comprendre(msg, dp, ctx)
+    assert (c["type"], c["ticker"], c["montant_cad"]) == (typ, ticker, montant)
+
+
+@pytest.mark.datapack
 def test_order_answer_has_the_same_level_as_the_mat(store):
     from ulysse import policy
     from ulysse.analytics import portfolio as pfm

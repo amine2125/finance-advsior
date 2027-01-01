@@ -11,7 +11,7 @@ from typing import Any, Callable
 
 import numpy as np
 
-from ulysse import compte, demo, orchestrator, policy, positions, vigie
+from ulysse import compte, demo, orchestrator, policy, positions, runner, vigie
 from ulysse.adaptation import adaptation
 from ulysse.analytics import core, hype, portfolio as pfm, regime, tools
 from ulysse.config import default_asof
@@ -188,10 +188,15 @@ def _ticker(t: str) -> str:
 def _pack(pid: str | None, as_of: str) -> dict:
     if not pid or not compte.peut_voir(pid):
         return {}
-    p = get_store().get("signal_packs", f"{pid}@{as_of}")
-    if p is None or p.get("datapack") != get_datapack().tag:      # not pre-computed for this date, or before a data refresh
-        vigie.executer(as_of, [pid], recherche=False)            # a page is waiting: no slow news source here
-        p = get_store().get("signal_packs", f"{pid}@{as_of}") or {}
+    lire = lambda: get_store().get("signal_packs", f"{pid}@{as_of}")
+    perime = lambda p: p is None or p.get("datapack") != get_datapack().tag      # not pre-computed for this date, or before a data refresh
+    p = lire()
+    if perime(p):
+        with vigie.VERROU:                                           # a page asks several times at once: computed once
+            p = lire()
+            if perime(p):
+                vigie.executer(as_of, [pid], recherche=False)        # a page is waiting: no slow news source here
+                p = lire() or {}
     return p.get("titres", {})
 
 
@@ -217,7 +222,8 @@ def demo_reset(query, body):
     if compte.mode() == "cognito":
         raise HttpError(403, "Réinitialisation globale désactivée avec les comptes : utilise « Effacer mes données ».")
     r = demo.reset(get_store())
-    r["vigie"] = vigie.executer(default_asof())
+    r["vigie"] = vigie.executer(default_asof(), recherche=False)
+    runner.lire_nouvelles(default_asof(), list(r["vigie"]["profils"]))
     return r
 
 
@@ -408,9 +414,9 @@ def fiche(query, body, t):
         lt = pfm.look_through(v, pf_prof)
         detenus = {h.ticker for h in pf_prof.holdings}
         via = []
-        for fund in ("SPY", "XIU.TO"):
+        for fund in sorted(f for f in detenus if dp.asset[f]["asset_class"] == "etf_equity"):
             snap = v.etf_snapshot(fund)
-            if fund in detenus and snap and any(h.get("universe_ticker") == t for h in snap["holdings"]):
+            if snap and any(h.get("universe_ticker") == t for h in snap["holdings"]):
                 via.append({"fonds": fund, "poids_dans_fonds_pct": sum(h["weight"] for h in snap["holdings"]
                                                                        if h.get("universe_ticker") == t) * 100,
                             "composition_au": snap["as_of"]})
@@ -709,8 +715,7 @@ def creer_dossier(query, body):
     as_of = body.get("as_of") or _asof(query)
     st = get_store()
     did = orchestrator.creer(st, pid, it, as_of)
-    from ulysse.runner import lancer
-    lancer(did, body.get("llm"))
+    runner.lancer(did, body.get("llm"))
     return {"id": did}
 
 
@@ -730,7 +735,7 @@ def assistant_route(query, body, pid):
     as_of = body.get("as_of") or _asof(query)
     ctx = body.get("contexte") or {}
     return assistant.repondre(get_store(), pid, prof, con, str(body.get("message", "")), as_of,
-                              {"ticker": ctx.get("ticker")} if isinstance(ctx, dict) else None, get_llm())
+                              {k: ctx.get(k) for k in ("ticker", "precedent")} if isinstance(ctx, dict) else None, get_llm())
 
 
 @route("GET", "/api/profils/{pid}/journal")
@@ -784,7 +789,10 @@ def vigie_run(query, body):
         profils = [p for p in (profils or vis) if p in vis]
         if not profils:
             return {"profils": [], "message": "Aucun profil à surveiller pour ce compte."}
-    return vigie.executer(body.get("as_of") or _asof(query), profils)
+    as_of = body.get("as_of") or _asof(query)
+    r = vigie.executer(as_of, profils, recherche=False)
+    runner.lire_nouvelles(as_of, list(r["profils"]))
+    return r
 
 
 @route("GET", "/api/vigie/historique")

@@ -1,7 +1,7 @@
 import clsx from "clsx";
 
 // Deterministic coloured disc with the symbol, like a brokerage app (no third-party logos).
-const COLORS = ["#1d1d1b", "#c4161c", "#1572c5", "#0f7b5f", "#7a4fc4", "#c26a0a", "#2f6f8f", "#8a6d3b"];
+const COLORS = ["#1d1d1b", "#c4161c", "#1572c5", "#0f7b5f", "#7a4fc4", "#b05f08", "#2f6f8f", "#8a6d3b"];
 export function TickerLogo({ id, size = 40 }: { id: string; size?: number }) {
   const base = id.replace(/[-.].*$/, "");
   const h = [...base].reduce((a, c) => a + c.charCodeAt(0), 0);

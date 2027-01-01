@@ -16,16 +16,16 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
 
-from ulysse.config import CACHE_DIR
+from ulysse.config import CACHE_DIR, SEC_USER_AGENT as SEC_UA
 from ulysse.data.datapack import AsOf
 from ulysse.evidence import Evidence, evidence, insufficient
 
-SEC_UA = os.environ.get("ULYSSE_SEC_USER_AGENT", "ULYSSE datathon prototype ulysse-demo@example.org")
 OUT = Path(os.environ.get("ULYSSE_CACHE_RECHERCHE") or CACHE_DIR / "nouvelles")   # /tmp on Lambda (code folder is read-only)
 FENETRE_DEPOTS_JOURS = 120
 FENETRE_ARTICLES_JOURS = 14
@@ -67,7 +67,9 @@ def _json(url: str, nom: str, headers: dict | None = None) -> dict:
     _LU[nom] = datetime.now(timezone.utc).isoformat(timespec="minutes")
     try:
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(raw)
+        tmp = dest.with_suffix(f".{uuid.uuid4().hex}.tmp")     # a request and the background reading may fetch the same file
+        tmp.write_bytes(raw)
+        os.replace(tmp, dest)
     except OSError:
         pass                                       # no cache available: still answer
     return data

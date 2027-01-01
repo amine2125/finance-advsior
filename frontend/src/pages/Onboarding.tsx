@@ -109,7 +109,7 @@ export default function Onboarding() {
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
-      <div className="sticky top-0 z-20 bg-white">
+      <header className="sticky top-0 z-20 bg-white">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-5 py-5">
           <Logo />
           <div className="flex items-center gap-1.5">
@@ -117,8 +117,8 @@ export default function Onboarding() {
           </div>
         </div>
         <div className="h-px bg-line"><div className="h-px bg-ink transition-all" style={{ width: `${((i + 1) / STEPS.length) * 100}%` }} /></div>
-      </div>
-      <div className="flex flex-1 flex-col">
+      </header>
+      <main id="contenu" tabIndex={-1} className="flex flex-1 flex-col outline-none">
         <div className="mx-auto w-full max-w-2xl px-5 pt-6 text-sm text-ink-muted">{SECTIONS[secIndex].label}</div>
         {step.section === "finances" && (
           <p className="mx-auto mt-2 w-full max-w-2xl px-5 text-xs text-ink-muted" data-testid="fictional-data-note">
@@ -139,7 +139,7 @@ export default function Onboarding() {
             )}
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

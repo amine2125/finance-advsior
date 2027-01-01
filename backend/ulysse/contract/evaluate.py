@@ -267,7 +267,7 @@ def _evaluer(v: AsOf, contrat: Contrat, avant: Etat, apres: Etat | None = None, 
 
     def expo_ev(mesure, libelle, value, dim_note=None, sujet="portefeuille"):
         return evidence(mesure=mesure, libelle=libelle, sujet=sujet, valeur=value, unite="%", as_of=str(v.day),
-                        date_de_calcul=v.date, donnees_source=["profil:positions (fictives)", "S1+S2:close", "S7:SSGA", "S8:iShares Canada"],
+                        date_de_calcul=v.date, donnees_source=["profil:positions (fictives)", "S1+S2:close", "S7:SSGA", "S8:iShares Canada", "S12:SEC N-PORT"],
                         methode="transparence_fnb_arithmetique", parametres={"apres_ordre": apres is not None, "cible": cible},
                         note=dim_note, reference="Exposition = Σ valeur de la ligne × part du titre ou du secteur dans la ligne, ÷ total.")
 

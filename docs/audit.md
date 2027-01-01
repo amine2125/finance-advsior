@@ -47,4 +47,4 @@
 | Taux d'échec du vérificateur, coût par dossier | ⏳ | nécessitent Bedrock |
 | Anglais en option | ◐ | interface seulement |
 
-**Trous restants** : déploiement AWS et mesures Bedrock (en attente des accès)  ; one-pager et vidéo produits hors dépôt ; audits axe et Lighthouse à refaire sur la nouvelle interface ; compositions QQQ/ESGV (limite déclarée).
+**Trous restants** : déploiement AWS et mesures Bedrock (en attente des accès)  ; one-pager et vidéo produits hors dépôt.
