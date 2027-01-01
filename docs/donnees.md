@@ -19,13 +19,14 @@
 | S9 | Communiqué de CNQ du 2022-08-04 (copie SEC EDGAR) | Preuve du dividende spécial de 1,50 $ CA (ex-date 2022-08-22) | — | — | 2026-11-14 |
 | S10 | SEC EDGAR (submissions, table officielle des symboles) | Dépôts officiels des émetteurs américains de l'univers (8-K, 10-Q, 10-K…) : forme, date, objet, lien | 120 jours avant la date simulée | à la demande, lu d'avance par la Vigie | en direct (date de lecture affichée) |
 | S11 | GDELT DOC 2.0 (métadonnées d'articles) | Titre, source, date de première détection et lien des articles de presse nommant l'entreprise | 14 jours avant la date simulée (couverture GDELT : 90 jours) | à la demande, lu d'avance par la Vigie | en direct (date de lecture affichée) |
+| S12 | SEC, formulaire N-PORT (rapport trimestriel des fonds) | Composition de QQQ et d'ESGV ; composition de SPY avant le premier fichier SSGA | rapports du 2019-09-30 au 2026-09-30 (QQQ), du 2019-11-30 au 2026-08-31 (ESGV) | trimestrielle, publiée environ 2 mois après | 2027-01-01 |
 
 À venir (phase 3, gouvernance ESG) : méthodologies publiques d'indices ESG et appartenance à leurs FNB. Voir « Données non disponibles » plus bas.
 
 ## Mise à jour automatique (`ulysse/data/refresh.py`)
 
 - **Quand** : au démarrage du serveur local, puis chaque jour à 10 h UTC. Seulement les jours qui manquent, jamais à la demande d'un utilisateur.
-- **Sources** : S2 à S5, S7 et S8 (compositions : au plus une par semaine). Une source en panne n'arrête pas les autres.
+- **Sources** : S2 à S5, S7 et S8 (compositions : au plus une par semaine), S12 (liste des rapports relue chaque jour, seuls les nouveaux sont téléchargés). Une source en panne n'arrête pas les autres.
 - **Jonction des cours** : `adj_close` est chaîné par les rendements depuis le dernier jour enregistré de chaque titre. Les rendements enregistrés ne changent jamais. En cas de fractionnement, seuls les cours bruts, volumes et dividendes enregistrés changent d'unité.
 - **Contrôle** : la clôture relue du dernier jour enregistré doit concorder à 0,5 % près, sinon le titre garde son dernier cours et l'app le signale.
 - **Séance en cours** : un jour n'est enregistré qu'à partir de 10 h UTC le lendemain. Le soir même, Yahoo n'a pas encore toutes les clôtures ni tous les dividendes du jour (constaté le 2026-12-30 pour XBB.TO et ZST.TO).
@@ -87,7 +88,7 @@ Ces délais sont volontairement plus longs que la réalité : une simulation peu
 
 - **Contenu** : composition quotidienne de SPY (504 lignes d'actions au 2026-11-12, cash exclu) ; composition des 11 FNB Select Sector SPDR (XLK, XLC, XLY, XLP, XLE, XLF, XLV, XLI, XLB, XLRE, XLU). L'appartenance à l'un de ces fonds donne le secteur GICS de chaque membre du S&P 500 (515 titres classés ; 99,87 % du poids de SPY couvert, le reste étant de la trésorerie).
 - **Pourquoi** : la colonne « Sector » du fichier SPY est vide ; les fonds sectoriels du même émetteur, à la même date, donnent la classification.
-- **Limites** : instantané **actuel** uniquement (SSGA ne publie pas d'historique téléchargeable) → en mode machine à remonter le temps, la composition de SPY est déclarée « non disponible à cette date ». Classification sectorielle de 2026 appliquée aux analyses actuelles seulement.
+- **Limites** : instantané **actuel** uniquement (SSGA ne publie pas d'historique téléchargeable) ; le passé de SPY vient des rapports N-PORT (S12).
 - **Conditions** : conditions d'utilisation du site de l'émetteur ; fichiers téléchargés une fois (1 requête par seconde), gardés dans le cache local non versionné, non redistribués.
 
 ## S8 — iShares Canada (BlackRock)
@@ -116,11 +117,20 @@ Ces délais sont volontairement plus longs que la réalité : une simulation peu
 - Licence : GDELT Project, usage libre avec citation ; seules les métadonnées (titre, source, date, lien) sont affichées.
 - Lecture d'avance : la Vigie lit ces deux sources pour les titres suivis, pour que le dossier ou la fiche n'attendent pas (idée reprise d'AEGIS) ; la date de lecture réelle est affichée à côté des résultats (énoncé p. 14 : date d'observation et date de publication distinguées).
 
+## S12 — SEC, formulaire N-PORT (composition des fonds américains)
+
+- Origine : liste des rapports `https://www.sec.gov/cgi-bin/browse-edgar` (type NPORT-P), puis `primary_doc.xml` de chaque rapport. Module : `ulysse/data/sources/nport.py`.
+- Pourquoi : Invesco (QQQ) et Vanguard (ESGV) n'offrent pas de téléchargement automatisable ; tout fonds américain dépose ce rapport à la SEC chaque trimestre.
+- Cohérence temporelle : un rapport n'est utilisable qu'à partir du jour ouvrable suivant son **dépôt**, pas de la date qu'il décrit. La composition la plus récente a donc de 2 à 5 mois ; sa date est affichée.
+- Secteurs : le rapport n'en donne pas. Ils viennent des FNB Select Sector SPDR (S7), puis des 11 fonds sectoriels américains de Vanguard (mêmes rapports), par CUSIP puis par nom exact. Ce qui n'est trouvé nulle part reste « Non classé » : au plus 2,7 % du poids de QQQ, 1,1 % d'ESGV et 0,2 % de SPY.
+- Contrôle : les actions doivent faire de 95 % à 102 % de l'actif net, sinon le rapport est refusé.
+- Limites : rien avant la fin de 2019 ; secteurs d'aujourd'hui et de fin 2019, pas ceux de chaque trimestre ; les titres hors univers sont regroupés par secteur et pays.
+- Licence : données publiques du gouvernement des États-Unis ; même règle d'accès que S10 (`ULYSSE_SEC_USER_AGENT`).
+
 ## Données non disponibles (déclarées, pas contournées)
 
 | Besoin | État | Conséquence dans l'app |
 |---|---|---|
-| Composition de QQQ (Invesco) et d'ESGV (Vanguard) | Les sites des émetteurs n'offrent pas de téléchargement automatisable ; les archives SEC (N-PORT) exigent un agent déclarant une adresse de contact | En attente d'une décision (adresse de contact). Sinon : ces FNB sont traités comme des blocs opaques, avec la mention « composition non disponible » |
-| Composition historique de SPY | Non publiée par SSGA | « Composition non disponible à cette date » dans la machine à remonter le temps |
+| Composition quotidienne de QQQ et d'ESGV | Seuls les rapports trimestriels de la SEC sont libres (S12) | Composition vieille de 2 à 5 mois, avec sa date |
+| Composition de QQQ, d'ESGV et de SPY avant la fin de 2019 | Aucun rapport N-PORT public avant | « Composition non disponible à cette date » dans la machine à remonter le temps |
 | Cotes ESG | Propriétaires, non licenciées | Jamais utilisées ; preuves ESG documentaires seulement (phase 3) |
-| Nouvelles datées | Aucune source retenue à ce stade | L'écran Tendances repose sur des signaux mesurés (volume, rendement, attention) |

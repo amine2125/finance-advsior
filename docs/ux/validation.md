@@ -13,6 +13,17 @@
 | Erreurs de console (14 écrans, ordinateur et mobile, parcours complets) | 0 | 0 |
 | Bouton « Continuer quand même » visible dans la pause de réflexion | **non** (hors écran) | oui |
 
+### Nouvelle interface (2027-01-01)
+
+Les mesures ci-dessus portent sur l'ancienne interface. Refaites sur l'interface actuelle :
+
+| Contrôle | Avant corrections | Après corrections |
+|---|---|---|
+| axe-core 4.14, 36 vues (18 × ordinateur et mobile) | 1 règle grave, sur presque tous les écrans : textes gris trop pâles ; 6 règles modérées (titre, zones et lien d'évitement absents) | **0 violation** |
+| Lighthouse 13, accueil (profil Mateo, mobile simulé) | — | **94 / 100 / 100** (LCP 2,9 s) |
+| Lighthouse 13, placements | — | **86 / 100 / 100** (LCP 2,9 s ; la liste se décale une fois à l'arrivée des données) |
+| Lighthouse 13, fiche titre | — | **89 / 100 / 100** (LCP 3,0 s) |
+
 ## 2. Clics des parcours clés (mesurés par script)
 
 | Parcours | Clics |

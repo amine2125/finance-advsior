@@ -23,7 +23,7 @@ Chaque composant a un rôle, des outils limités et des interdits explicites. Le
 | Gouvernance | code | statut de chaque clause, conflits, informations manquantes, contrôles visibles | juger sans preuve (ESG : preuves citées sinon « données insuffisantes ») | PDF p. 9 : contrôles visibles |
 | Explication | LLM (Bedrock) | rédiger le dossier à partir des **seules** preuves fournies, phrase par phrase étiquetée | accéder aux outils ; recommander ; prédire | rendre le résultat compréhensible |
 | Vérificateur | code | V1 étiquette, V2 preuves citées et existantes, V3 chaque chiffre retrouvé dans les preuves citées (tolérance d'arrondi), V4 formulations interdites, V5 cinq étapes ; défaut **nommé** renvoyé (2 essais), puis gabarit | être contourné : le texte non vérifié n'est jamais publié | aucune justification inventée |
-| Vigie | code (+ plan LLM au changement de contrat) | dérive, attention inhabituelle, climat, pré-calcul des signaux, notifications sans répétition | parler à chaque heure : seulement le nouveau et le pertinent | prévenir sans harceler |
+| Vigie | code | dérive, attention inhabituelle, climat, pré-calcul des signaux, notifications sans répétition | parler à chaque heure : seulement le nouveau et le pertinent | prévenir sans harceler |
 
 Principes de la méthode en 10 niveaux appliqués : règles qui nomment leur cas et leur limite (docstrings de `policy.py`) ; agents à outils limités (registre fermé, paramètres à valeurs autorisées) ; modules chargés selon le cas ; le code calcule ; garde-fous qui bloquent (vérificateur) ; l'orchestrateur vérifie que chaque étape a produit sa preuve ; état écrit après chaque étape (reprise, rejeu) ; défaut nommé renvoyé au rédacteur ; tout se mesure (banc d'essai).
 
@@ -73,20 +73,19 @@ Dans l'interface, chaque chiffre de cette phrase est un bouton qui ouvre le tiro
 
 | Validation | Résultat (mesuré) |
 |---|---|
-| Tests automatisés (`make test`) | 71 verts : données, outils sur cas calculables à la main, contrat, politique (chaque règle nommée), vérificateur (chaque défaut), orchestrateur (trace, défaut corrigé, repli sans LLM, outil inventé rejeté), Vigie (pas de répétition, rejeu dans le passé), API = Lambda |
+| Tests automatisés (`make test`) | 170 verts : données, outils sur cas calculables à la main, contrat, politique (chaque règle nommée), vérificateur (chaque défaut), orchestrateur (trace, défaut corrigé, repli sans LLM, outil inventé rejeté), Vigie (pas de répétition, rejeu dans le passé), API = Lambda |
 | Banc d'essai (`make bench`, local, LLM simulé) | signaux attendus 22/22 (IC 95 % 85–100 %) ; fausses alertes 0/12 (0–24 %) ; stabilité 8/8 ; proportionnalité 496/496 ; aucune information future 1 984/1 984 ; dossiers entièrement prouvés 16/16 ; latence du signal p50 9 ms, p95 13 ms |
-| Accessibilité (axe-core, 30 vues, WCAG 2.2 A/AA) | 0 violation après correction de 3 règles |
-| Lighthouse (mobile simulé) | Performance 97–98, Accessibilité 100, Bonnes pratiques 100 (3 écrans) |
+| Accessibilité (axe-core, 36 vues, WCAG 2.2 A/AA), 2027-01-01 | 0 violation après correction des gris trop pâles |
+| Lighthouse (mobile simulé, 3 écrans), 2027-01-01 | Performance 86–94, Accessibilité 100, Bonnes pratiques 100 |
 | Parcours en navigateur (6 scénarios de démo) | de bout en bout, 0 erreur ; clics : consulter un titre 2, préparer un ordre 4, créer un contrat 4, lire un dossier 1 |
 
 ## 7. Limites
 
-Voir le README (section « Limites »). Les principales : déploiement AWS et mesures Bedrock en attente des accès ; compositions de QQQ et ESGV non disponibles ; preuves ESG sur quelques titres seulement ; scénarios du banc d'essai écrits par l'auteur du moteur ; valeurs par défaut non normatives ; données historiques non certifiées et biais du survivant.
+Déploiement AWS et mesures Bedrock en attente des accès ; composition de QQQ et d'ESGV vieille de 2 à 5 mois (rapports trimestriels de la SEC) ; preuves ESG sur quelques titres seulement ; scénarios du banc d'essai écrits par l'auteur du moteur ; valeurs par défaut non normatives ; données historiques non certifiées et biais du survivant.
 
 ## 8. Améliorations envisagées
 
-1. Compositions N-PORT (SEC) avec historique trimestriel daté, pour ouvrir QQQ et ESGV et rendre la transparence exacte dans le passé.
-2. Base ESG élargie (dépôts SEDAR+ et EDGAR, rapports de durabilité), avec revue humaine des extraits.
-3. Scénarios du banc d'essai écrits par des tiers (conseillers, utilisateurs) et mesure en double aveugle.
+1. Base ESG élargie (dépôts SEDAR+ et EDGAR, rapports de durabilité), avec revue humaine des extraits.
+2. Scénarios du banc d'essai écrits par des tiers (conseillers, utilisateurs) et mesure en double aveugle.
 4. Seuils de la politique calibrés avec des utilisateurs (fatigue des alertes) ; préférences de notification plus fines.
 5. Univers élargi à la demande, avec la même rigueur documentaire.
