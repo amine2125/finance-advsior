@@ -10,7 +10,7 @@ export default {
         display: ["Jost", "'Futura PT'", "Futura", "'Century Gothic'", "ui-sans-serif", "system-ui", "sans-serif"],
       },
       colors: {
-        ink: { DEFAULT: "#151413", soft: "#56544f", muted: "#8e8b84" },
+        ink: { DEFAULT: "#151413", soft: "#56544f", muted: "#63605a" },
         canvas: "#f6f4ef",
         surface: "#fbfaf7",
         line: "rgba(21,20,19,0.07)",
