@@ -1,5 +1,5 @@
 """La Vigie: background watch (hourly via EventBridge Scheduler on AWS, on demand, or replayed at
-a past date). LLM: plans WHAT to watch per profile, only when the contract changes. Code: computes.
+a past date). Written rules and code only: no LLM.
 
 Per profile it:
   1. checks drift of the portfolio beyond a rule (signal on the current state);
@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import threading
 import time
 
 import numpy as np
@@ -30,10 +31,11 @@ from ulysse.store import get_store, now_iso
 ORDRE = {"aucun": 0, "ok": 1, "attention": 2, "pause": 3}
 TAILLE_REFERENCE = 0.05    # « Pour toi » band: how a 5 % position would fit your rules (documented hypothesis)
 NOUVEAUTE_JOURS = 7
+VERROU = threading.RLock()  # one computation at a time in this process: two would write the same notifications twice
 
 
 def plan_surveillance(profil: Profil, contrat: Contrat) -> dict:
-    """Deterministic default watch plan (the LLM may refine it when the contract changes)."""
+    """What to watch for this profile; recomputed when the contract changes."""
     modules = ["derive", "engouement", "regime"]
     if profil.preferences.esg_important:
         modules.append("esg")
@@ -43,9 +45,18 @@ def plan_surveillance(profil: Profil, contrat: Contrat) -> dict:
 
 
 def executer(as_of: str | None = None, profils: list[str] | None = None, store=None, recherche: bool = True) -> dict:
-    store = store or get_store()
-    t0 = time.perf_counter()
-    as_of = as_of or default_asof()
+    store, as_of, t0 = store or get_store(), as_of or default_asof(), time.perf_counter()
+    with VERROU:
+        out = _calculer(as_of, profils, store)
+    if recherche:
+        out["recherche_d_avance"] = lire_nouvelles(as_of, list(out["profils"]), store)
+    out["duree_ms"] = round((time.perf_counter() - t0) * 1000)
+    out["fin"] = now_iso()
+    store.append("vigie_executions", "historique", out)
+    return out
+
+
+def _calculer(as_of: str, profils: list[str] | None, store) -> dict:
     dp = get_datapack()
     v = dp.asof(as_of)
     out = {"as_of": as_of, "donnees_jusqu_au": v.date, "debut": now_iso(), "profils": {}}
@@ -119,16 +130,17 @@ def executer(as_of: str | None = None, profils: list[str] | None = None, store=N
                 store.append("journal", pid, {"type": "notification", "a": now_iso(), "as_of": as_of, "niveau": n["niveau"],
                                               "titre": n["titre"], "id": n["id"]})
         out["profils"][pid] = {"plan": plan["modules"], "notifications_creees": len(kept), "signaux_precalcules": len(pack)}
-    from ulysse import nouvelles
-    suivis = [t for pid in out["profils"] for t in store.get("surveillance", pid, [])] if recherche else []
-    try:
-        out["recherche_d_avance"] = nouvelles.lire_d_avance(v, suivis)
-    except Exception as e:  # noqa: BLE001 - an accelerator: a failure only means « read live later »
-        out["recherche_d_avance"] = {"erreur": str(e)[:200]}
-    out["duree_ms"] = round((time.perf_counter() - t0) * 1000)
-    out["fin"] = now_iso()
-    store.append("vigie_executions", "historique", out)
     return out
+
+
+def lire_nouvelles(as_of: str, profils: list[str], store=None) -> dict:
+    """Read the news of the watched securities ahead of time. Slow: each source may take up to 15 s per security."""
+    from ulysse import nouvelles
+    store = store or get_store()
+    try:
+        return nouvelles.lire_d_avance(get_datapack().asof(as_of), [t for pid in profils for t in store.get("surveillance", pid, [])])
+    except Exception as e:  # noqa: BLE001 - an accelerator: a failure only means « read live later »
+        return {"erreur": str(e)[:200]}
 
 
 def _note(pid, as_of, type_, niveau, titre, message, preuves, lien, key) -> dict:
