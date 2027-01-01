@@ -7,6 +7,7 @@ import { PageIn, Segmented, Stagger, Tabs } from "../components/motion";
 import HoldingsEditor from "../components/HoldingsEditor";
 import HowItWorks from "../components/HowItWorks";
 import { Button, ErrorBox, Spinner } from "../components/ui";
+import { sym } from "../components/Ticker";
 import { useApi } from "../hooks/useApi";
 import { useApp, useProfilePath } from "../hooks/useApp";
 import { useMarket } from "../hooks/useMarket";
@@ -146,6 +147,7 @@ function Mix({ pos, onFix }: { pos: Positions; onFix: () => Promise<void> }) {
   const home = useApi<{ statut_contrat: Signal }>(path("/accueil"));
   const [busy, setBusy] = useState(false);
   const cats = byCategory(pos.lignes, pos.total_cad ? pos.liquidites_cad / pos.total_cad : 0);
+  const funds = pos.lignes.filter((l) => l.classe === "etf_equity");
   const s = home.data?.statut_contrat;
   const checks = (s?.clauses || []).filter((c) => c.statut !== "non_applicable");
   const bad = checks.filter((c) => c.statut === "depassee");
@@ -158,7 +160,7 @@ function Mix({ pos, onFix }: { pos: Positions; onFix: () => Promise<void> }) {
         {actions?.limite != null && actions.valeur_apres != null && (
           <p className="mt-4 text-sm text-ink-muted">Votre profil {me!.profile!.risk_profile_label.toLowerCase()} prévoit au plus {pct(actions.limite / 100, 0)} en actions (FNB compris). Vous en avez {pct(actions.valeur_apres / 100, 0)}.</p>
         )}
-        <p className="mt-2 text-xs text-ink-muted">Stabilité : obligations, or et liquidités. Les FNB d'actions sont ouverts quand leur composition publiée est disponible.</p>
+        <p className="mt-2 text-xs text-ink-muted">Stabilité : obligations, or et liquidités. Les FNB d'actions sont ouverts selon leur dernière composition publiée{funds.length > 0 && <> : {funds.map((l) => `${sym(l.ticker)} ${l.composition_au ? `au ${date(l.composition_au)}` : "non disponible à cette date"}`).join(", ")}</>}.</p>
       </section>
       <section className="border-t border-line">
         <div className="flex items-center justify-between pt-6">

@@ -7,7 +7,8 @@ Every series carries the information needed for temporal coherence (PDF p.14):
 - prices/volumes: observation date = availability date (end of day);
 - macro: `available_from` = observation date + documented publication lag;
 - Wikipedia views of day D: available from D+1;
-- ETF holdings snapshot dated D: available from the next business day.
+- ETF holdings snapshot dated D: available from the next business day (issuer's page) or from the business day after its
+  filing (SEC).
 """
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ import pandas as pd
 from ulysse import __version__
 from ulysse.config import DATAPACK_DIR, EXT_START, KIT_END, KIT_START, LIVE_DIR, MANUAL_DIR, kit_end
 from ulysse.data import kit
-from ulysse.data.sources import boc_fred, issuers, wikipedia, yahoo_ext
+from ulysse.data.sources import boc_fred, issuers, nport, wikipedia, yahoo_ext
 
 SPLICE = pd.Timestamp(KIT_START)
 
@@ -186,6 +187,27 @@ def etf_snapshots(refresh: bool, history: bool = True) -> dict:
             "sector_map_source": "Membership of the 11 Select Sector SPDR funds (SSGA public downloads)"}
 
 
+def add_sec_filings(funds: dict[str, list], universe: set[str], refresh: bool) -> bool:
+    """Add to `funds` the N-PORT compositions it lacks: everything newer for a fund only the SEC covers, and the past that
+    precedes the first composition read at the issuer. Returns whether something was added."""
+    missing = {}
+    for fund in nport.FUNDS:
+        have = funds.get(fund, [])
+        filed = [s["available_from"] for s in have if s["source"] == nport.SOURCE]
+        issuer = [s["available_from"] for s in have if s["source"] != nport.SOURCE]
+        after, before = max(filed, default=""), min(issuer, default="9999")
+        if any(after < f["available_from"] < before for f in nport.filings(nport.FUNDS[fund], refresh)):
+            missing[fund] = (after, before)
+    if not missing:
+        return False
+    ref, added = nport.reference(refresh), False
+    for fund, (after, before) in missing.items():
+        new = nport.snapshots(fund, universe, ref, after=after, before=before)
+        funds[fund] = sorted(funds.get(fund, []) + new, key=lambda s: s["available_from"])
+        added |= bool(new)
+    return added
+
+
 # Holding tickers that designate a universe issuer under another symbol (documented in docs/donnees.md)
 ALIASES = {
     "ATD-B.TO": "ATD.TO",      # Couche-Tard class B (subordinate voting) before the share-class consolidation
@@ -257,6 +279,7 @@ def build(fetch: bool = False, out: Path = DATAPACK_DIR) -> dict:
 
     macro = macro_series(kit.load_macro(), ext)
     etf = tag_universe(etf_snapshots(refresh), set(tickers))
+    add_sec_filings(etf["funds"], set(tickers), refresh)
 
     actions = pd.concat([ea[ea.ex_date < SPLICE].assign(source="yahoo_extension"),
                          ka.assign(source="starter_kit")], ignore_index=True)

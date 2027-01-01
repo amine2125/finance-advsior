@@ -34,6 +34,7 @@ DOCS = ("meta", "macro", "etf_holdings", "corporate_actions")
 MACRO_CA = ("V39079", "BD.CDN.2YR.DQ.YLD", "BD.CDN.10YR.DQ.YLD", "STATIC_TOTALCPICHANGE")
 MACRO_US = ("DFF", "DGS2", "DGS10", "CPIAUCSL", "UNRATE")
 CLOSE_TOLERANCE = 0.005      # same check as scripts/extend_kit.py: largest gap between saved and re-read closes
+SEC_FUNDS = ("QQQ", "ESGV")  # no issuer download: quarterly reports to the SEC
 ETF_EVERY_DAYS = 7           # a composition moves slowly and weighs ~100 KB: one snapshot a week
 DAILY_UTC_H = 10             # 5-6 a.m. in Toronto; a day is saved from this time on the next day (see last_complete_day)
 DAY = np.timedelta64(1, "D")
@@ -149,6 +150,8 @@ def _macro(p: dict, end: date, series: tuple[str, ...], read) -> bool:
     for sid in series:
         m = p["macro"][sid]
         last = date.fromisoformat(m["date"][-1])
+        if last >= end:                         # nothing to ask: the Bank of Canada answers an empty window with an error
+            continue
         s = read(sid, True, str(last + timedelta(days=1)), str(end))
         for r in s[(s.date.dt.date > last) & (s.date.dt.date <= end)].sort_values("date").itertuples():
             m["date"].append(r.date.strftime("%Y-%m-%d"))
@@ -189,7 +192,7 @@ def _views(p: dict, end: date) -> bool:
 def _etf(p: dict, end: date) -> bool:
     from ulysse.data.build import etf_snapshots, tag_universe
     funds = p["etf_holdings"]["funds"]
-    if date.fromisoformat(min(s[-1]["as_of"] for s in funds.values())) > end - timedelta(days=ETF_EVERY_DAYS):
+    if date.fromisoformat(min(s[-1]["as_of"] for f, s in funds.items() if f not in SEC_FUNDS)) > end - timedelta(days=ETF_EVERY_DAYS):
         return False
     new = tag_universe(etf_snapshots(True, history=False), {a["ticker"] for a in p["meta"]["assets"]})
     added = False
@@ -201,13 +204,20 @@ def _etf(p: dict, end: date) -> bool:
     return added
 
 
+def _etf_sec(p: dict, end: date) -> bool:
+    """Quarterly reports: three short lists are read each day, a report only when it is new."""
+    from ulysse.data.build import add_sec_filings
+    return add_sec_filings(p["etf_holdings"]["funds"], {a["ticker"] for a in p["meta"]["assets"]}, True)
+
+
 SOURCES = {                 # key -> (name shown, function); prices first: the others follow its calendar
     "prix": ("Cours et dividendes (Yahoo Finance)", _prices),
     "change": ("Change USD/CAD (Banque du Canada)", _fx),
     "macro_ca": ("Taux et inflation, Canada (Banque du Canada)", _macro_ca),
     "macro_us": ("Taux, inflation et chômage, États-Unis (FRED)", _macro_us),
     "vues": ("Pages vues (Wikipédia)", _views),
-    "fnb": ("Composition des FNB (SSGA, iShares)", _etf),
+    "fnb": ("Composition de SPY, XIU et XBB (SSGA, iShares)", _etf),
+    "fnb_sec": ("Composition de QQQ et ESGV (rapports trimestriels à la SEC)", _etf_sec),
 }
 
 
@@ -300,7 +310,8 @@ def fraicheur(dp: Datapack) -> dict:
         return max((macro[s]["date"][-1] for s in series if s in macro), default=None)
     ends = {"prix": str(dp.last_day), "change": str(dp.calendar[published[-1]]) if len(published) else None,
             "macro_ca": macro_end(MACRO_CA), "macro_us": macro_end(MACRO_US), "vues": str(dp.pv_days[-1]),
-            "fnb": max((s[-1]["as_of"] for s in dp.etf["funds"].values() if s), default=None)}
+            **{k: max((s[-1]["as_of"] for f, s in dp.etf["funds"].items() if s and (f in SEC_FUNDS) == sec), default=None)
+               for k, sec in (("fnb", False), ("fnb_sec", True))}}
     traded = np.load(dp.path / "traded.npy")
     return {"en_cours": _running.locked(), "cours_au_moins_au": str(dp.calendar[len(traded) - 1 - traded[::-1].argmax(axis=0).max()]),
             "sources": [{"cle": k, "nom": nom, "jusqu_au": ends[k], "verifie_le": status.get(k, {}).get("verifie_le"),
@@ -351,7 +362,7 @@ def _once(only: list[str] | None) -> list[str]:
             if os.environ.get("ULYSSE_ASOF"):
                 return []
             errors = []
-            for keys in [only] if only else [["prix", "change"], ["macro_ca", "macro_us", "vues", "fnb"]]:     # prices are served within seconds
+            for keys in [only] if only else [["prix", "change"], ["macro_ca", "macro_us", "vues", "fnb"], ["fnb_sec"]]:     # prices within seconds; the SEC's first time takes a minute
                 r = run(only=keys)
                 log.info("market data: up to %s, added %s, errors %s", r["jusqu_au"], r["ajouts"], r["erreurs"])
                 errors += [k for k in keys if k in r["erreurs"]]

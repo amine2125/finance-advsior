@@ -8,7 +8,7 @@ import { date } from "../lib/format";
 const SOURCES: [string, string][] = [
   ["Cours et dividendes", "Yahoo Finance : jeu de départ officiel du datathon (31 titres), complété chaque jour"],
   ["Change USD/CAD et taux", "Banque du Canada et FRED"],
-  ["Composition des FNB", "Fiches publiées par les émetteurs, utilisées à partir de leur date de publication"],
+  ["Composition des FNB", "SPY, XIU et XBB : fiches des émetteurs. QQQ, ESGV et le passé de SPY : rapports trimestriels à la SEC, publiés environ deux mois après la date qu'ils décrivent. Chacune est utilisée à partir de sa date de publication"],
   ["Attention du public", "Pages vues Wikipédia et volume échangé"],
   ["Dépôts officiels", "SEC EDGAR (8-K, 10-Q, 10-K…), lus jusqu'à la date simulée seulement"],
   ["Presse", "GDELT : articles détectés, un article ne prouve pas son contenu"],
@@ -39,7 +39,7 @@ export default function About() {
               <div className="flex justify-between gap-3"><dt className="text-ink-soft">Période</dt><dd className="text-right">{date(config?.donnees_debut)} → {date(config?.donnees_jusqu_au)}</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-ink-soft">Univers</dt><dd className="text-right">{config?.univers?.length ?? 31} placements (actions, FNB, or, cryptoactifs)</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-ink-soft">Devise</dt><dd>$ CA (taux de la Banque du Canada)</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-ink-soft">Rédaction</dt><dd><Badge tone={llm && !llm.startsWith("simule") ? "good" : "neutral"}>{llm && !llm.startsWith("simule") ? `IA (${llm})` : "Gabarits écrits en code"}</Badge></dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-ink-soft">Rédaction</dt><dd><Badge tone={llm && !llm.startsWith("simule") ? "good" : "neutral"}>{llm && !llm.startsWith("simule") ? `IA (${llm}), sinon gabarits écrits en code` : "Gabarits écrits en code"}</Badge></dd></div>
             </dl>
             <dl className="mt-4 space-y-1.5 border-t border-line pt-4 text-xs text-ink-soft" data-testid="freshness">
               <div className="flex justify-between gap-3 font-semibold text-ink"><dt>Source</dt><dd>Dernière observation</dd></div>
